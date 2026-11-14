@@ -381,6 +381,13 @@ right side does not fit, segments drop from the right.
     `tests/lib.sh` loses the setup and helpers left over from claude-config. Not taken: display width of wide
     characters (Decision 8 stands), validation of tiny windows, negative token counts and non-integer misses,
     and a simpler per-run test setup.
+26. **Fixes after the third /code-review** (the human's choice, 2026-11-14): `tests/run.sh` fails when no test
+    file ran (an empty target, no test files), so a run that checked nothing is never green; the tests pin
+    `LC_ALL=C` beside `TZ=UTC`; the assertion helpers share one comparison and one prefix check; `tests/lib.sh`
+    removes its scratch directory on INT and TERM too, and `rc_is` clears the previous capture; the End-to-end
+    verification below is rewritten for this repository. No behaviour of the script changes. Not taken: Bedrock
+    and Vertex model IDs, usage objects without numbers, effort levels in other cases or with spaces, display
+    width of wide characters (Decision 8 stands), and the cache-era test setup.
 
 ## Deferred questions
 
