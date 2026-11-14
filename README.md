@@ -2,8 +2,9 @@
 
 A status line for Claude Code: one POSIX `sh` script, `statusline`, that reads the status JSON on stdin and prints
 one line. The model and effort are on the left, in orange for a Fable model. Right-aligned are the context used
-against the window, the prompt cache countdown and its misses, and the 5-hour and 7-day rate limits. In a narrow
-terminal segments drop from the right (`7d`, then `5h`, misses, cache); the model and the context always stay.
+against the auto-compact window in effect (`84k/220k 38%`, a million written `1M`), the prompt cache countdown and
+its misses, and the 5-hour and 7-day rate limits. In a narrow terminal segments drop from the right (`7d`, then
+`5h`, misses, cache), placeholders before real values; the model and the context always stay.
 
 Requirements: a POSIX `sh` and `jq` 1.6 or later. Without `jq`, or on input that is not a JSON object, it prints
 nothing and exits 0.
@@ -23,14 +24,21 @@ it:
 
 `refreshInterval` 3 re-aligns the line within 3 s of a terminal resize, which Claude Code does not report.
 
-The script keeps no files: every run computes the line from its own input alone, so the rate limits appear once a
-session's first response has brought them.
+The script writes no files: every run computes the line afresh from its input and the auto-compact window, which
+it reads from `CLAUDE_CODE_AUTO_COMPACT_WINDOW`, else from the user settings
+`${CLAUDE_CONFIG_DIR:-$HOME/.claude}/settings.json` (`modelSettings.<model>.autoCompactWindow`, as `/autocompact`
+saves it, else the top-level `autoCompactWindow`); without one, the cap is the model's context window. Managed
+settings, the project's `.claude/settings*.json` and the `--autocompact` and `--settings` flags are not read.
+Until a value arrives, its segment shows an uncoloured placeholder (`cache - · misses - · 5h --% · 7d --%`), so
+the line keeps its shape before the first response, and for good on the rate limits of a non-subscriber.
 
 ## Tests
 
 The commands are in `.claude/contract`: `test_all` runs every test file, `test_one` one file by base name
-(`statusline`), `lint` runs `shellcheck` and `shfmt`, and `format` rewrites with `shfmt`. The tests point `HOME`,
-`TMPDIR` and `XDG_CACHE_HOME` into a scratch directory and need only `sh` and `jq`.
+(`statusline`), `lint` runs `shellcheck` and `shfmt`, and `format` rewrites with `shfmt`. The tests point `HOME`
+and `TMPDIR` into a scratch directory, and give each run of the script its own working directory, which holds its
+`CLAUDE_CONFIG_DIR` and `XDG_CACHE_HOME`, with `CLAUDE_CODE_AUTO_COMPACT_WINDOW` and `COLUMNS` cleared, so neither
+this repository's settings, nor yours, nor your shell's environment reaches a test. They need only `sh` and `jq`.
 
 ## Origin
 
