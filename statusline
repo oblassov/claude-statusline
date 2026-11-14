@@ -1,0 +1,114 @@
+#!/bin/sh
+# statusline: the Claude Code status line (settings.json statusLine). Reads the status JSON on stdin and prints
+# one line: the model and effort on the left, then context, prompt cache, misses and the 5h and 7d rate limits.
+# Every run computes the line from its own input alone; it reads and writes no files.
+# Fails open: without jq, or on input that is not a JSON object, it prints nothing; it always exits 0.
+
+set -u
+
+command -v jq >/dev/null 2>&1 || exit 0
+
+# The jq program reads the first JSON value on stdin and prints the line. Segments are {sgr, text}; widths count
+# characters. The program sits in single quotes, so it must not contain one, not even in a comment.
+program='
+def kilo: . / 1000 | floor | tostring + "k";
+def clean: gsub("[[:cntrl:]]"; " ");
+# Input text that holds something besides spaces.
+def nonblank: select(test("[^ ]"));
+def model_id: .model | objects | .id | strings;
+def display_name: .model | objects | .display_name | strings;
+def model_name:
+  [model_id
+   | capture("^(.*[./])?claude-(?<f>[a-z]+)-(?<M>[0-9]{1,2})(-(?<m>[0-9]{1,2}))?(-[0-9]{8})?(\\[1m\\])?$")
+   | (.f[:1] | ascii_upcase) + .f[1:] + " " + .M + (if .m then "." + .m else "" end)][0]
+  // ([display_name | clean | nonblank][0]);
+def fable: [model_id, display_name | ascii_downcase | contains("fable")] | any;
+def effort_sign: {low: "○", medium: "◐", high: "●", xhigh: "◉", max: "◈"}[.];
+def seg($sgr; $text): {sgr: $sgr, text: $text};
+# The SGR colour of a number: green, yellow from $yellow, red from $red.
+def traffic($yellow; $red): if . >= $red then "31" elif . >= $yellow then "33" else "32" end;
+
+# The left part: the model name, then the effort sign and level; none without a model name.
+def left_part:
+  model_name as $name
+  | ([.effort | objects | .level | strings | clean | nonblank][0]) as $level
+  | select($name != null)
+  | ($level | if . then effort_sign else null end) as $sign
+  | seg((if fable then "38;5;208" else "" end);
+      $name + (if $level == null then "" elif $sign then " \($sign) \($level)" else " \($level)" end));
+
+# Context: input + cache creation + cache read against context_window_size; no numbers without a usable size.
+def context_seg:
+  ([.context_window | objects | .context_window_size | numbers | select(. > 0)][0]) as $size
+  | (if $size == null then null
+     else [.context_window.current_usage | objects
+       | [.input_tokens, .cache_creation_input_tokens, .cache_read_input_tokens | numbers] | add // 0][0]
+     end) as $used
+  | seg(($used // 0 | traffic(102000; 204000));
+      (if $size == null then "-/- --%"
+       elif $used == null then "-/\($size | kilo) --%"
+       else "\($used | kilo)/\($size | kilo) \($used * 100 / $size | floor)%" end));
+
+# Prompt cache and misses, only while caching is observed. The countdown is minutes left, rounded up and at most
+# the TTL (1h, or 5m when anything else), so a local clock behind the server clock changes nothing; yellow under half
+# the TTL, red under a tenth; blue "cache cold" once expired. now is read once, so the two tests agree.
+def cache_segs:
+  now as $now
+  | .prompt_cache | objects | select(.caching_observed == true)
+  | (if .warm == true and (.expires_at | type) == "number" and .expires_at > $now then
+      (if .ttl == "1h" then 3600 else 300 end) as $ttl
+      | ([.expires_at - $now, $ttl] | min) as $left
+      | seg((if $left < $ttl / 10 then "31" elif $left < $ttl / 2 then "33" else "32" end);
+          "cache \($left / 60 | ceil)m")
+     else seg("34"; "cache cold") end),
+    (.misses | numbers | seg((if . > 5 then "31" elif . > 0 then "33" else "32" end); "misses \(.)"));
+
+# Rate limits, only from the input: a window is valid with a numeric used_percentage. Its reset time is shown
+# when resets_at is a number that is a representable time.
+def window: objects | select(.used_percentage | type == "number") | {used_percentage, resets_at};
+def rate_segs:
+  .rate_limits | objects
+  | (["five_hour", "5h", "%H:%M"], ["seven_day", "7d", "%a %H:%M"]) as [$key, $label, $fmt]
+  | .[$key] | window
+  | (.used_percentage | floor) as $p
+  | seg(($p | traffic(75; 90));
+      "\($label) \($p)%"
+      + ([.resets_at | numbers | try strflocaltime($fmt) catch empty | " " + .][0] // ""));
+
+def paint: if .sgr == "" then .text else "\u001b[\(.sgr)m\(.text)\u001b[0m" end;
+# A list of segments joined by " · ", and its width.
+def side: map(paint) | join(" · ");
+def width: (map(.text | length) | add) + 3 * (length - 1);
+# COLUMNS when it is a plain number: one to five digits, no leading zero; else null.
+def columns: $ENV.COLUMNS | strings | select(test("\\A[1-9][0-9]{0,4}\\z")) | tonumber;
+
+# Layout: the right side ends 4 columns before COLUMNS. The longest prefix of the right side that fits is used:
+# segments drop from the right, and the context is never dropped. With a left part a prefix fits at a gap of 3
+# or more, and a gap of exactly 3 joins the sides with " · "; without one, there is nothing to join and a prefix
+# fits at a padding of 0 or more. When none fits, the left part and the context are joined unpadded. Without a
+# usable COLUMNS the left part and the whole right side are joined. The line begins with a colour reset.
+def line:
+  [left_part][0] as $left
+  | [context_seg, cache_segs, rate_segs] as $right
+  | ($left | if . then paint else "" end) as $lp
+  | (if $left then $lp + " · " else "" end) as $joined
+  | [columns][0] as $cols
+  | "\u001b[0m"
+    + if $cols == null then $joined + ($right | side)
+      else
+        ($cols - 4 - ($left.text // "" | length)) as $avail
+        | (if $left then 3 else 0 end) as $need
+        | ([range(1; ($right | length) + 1) as $n | $right[:$n] | select($avail - width >= $need)] | last) as $pick
+        | if $pick == null then $joined + ($right[:1] | side)
+          else
+            ($avail - ($pick | width)) as $gap
+            | if $left and $gap == 3 then $joined + ($pick | side)
+              else $lp + (" " * $gap // "") + ($pick | side) end
+          end
+      end;
+
+input | if type != "object" then empty else line end'
+
+# One jq run over the first JSON value of the input; it prints the line.
+jq -nr "$program" 2>/dev/null
+exit 0

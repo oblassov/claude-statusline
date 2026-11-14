@@ -1,0 +1,10 @@
+{
+  "permissions": {
+    "ask": [
+      "Edit(tests/run.sh)",
+      "Edit(tests/lib.sh)",
+      "Edit(.shellcheckrc)",
+      "Edit(.editorconfig)"
+    ]
+  }
+}

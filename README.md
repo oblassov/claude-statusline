@@ -1,0 +1,43 @@
+# claude-statusline
+
+A status line for Claude Code: one POSIX `sh` script, `statusline`, that reads the status JSON on stdin and prints
+one line. The model and effort are on the left, in orange for a Fable model. Right-aligned are the context used
+against the window, the prompt cache countdown and its misses, and the 5-hour and 7-day rate limits. In a narrow
+terminal segments drop from the right (`7d`, then `5h`, misses, cache); the model and the context always stay.
+
+Requirements: a POSIX `sh` and `jq` 1.6 or later. Without `jq`, or on input that is not a JSON object, it prints
+nothing and exits 0.
+
+## Use
+
+Copy `statusline` somewhere stable, make it executable, and point `statusLine` in Claude Code's `settings.json` at
+it:
+
+```json
+"statusLine": {
+  "type": "command",
+  "command": "/path/to/statusline",
+  "refreshInterval": 3
+}
+```
+
+`refreshInterval` 3 re-aligns the line within 3 s of a terminal resize, which Claude Code does not report.
+
+The script keeps no files: every run computes the line from its own input alone, so the rate limits appear once a
+session's first response has brought them.
+
+## Tests
+
+The commands are in `.claude/contract`: `test_all` runs every test file, `test_one` one file by base name
+(`statusline`), `lint` runs `shellcheck` and `shfmt`, and `format` rewrites with `shfmt`. The tests point `HOME`,
+`TMPDIR` and `XDG_CACHE_HOME` into a scratch directory and need only `sh` and `jq`.
+
+## Origin
+
+This was built inside the claude-config repository and moved out on 2026-11-13 before it was ever committed
+there. `docs/spec.md` is the specification from the design interview, with every decision and the amendments made
+during implementation, three code reviews and the 2026-11-14 simplification.
+
+Paths in the spec (`hooks/statusline`, `install.sh`, `settings.snippet.json`) refer to the claude-config layout;
+here the script is `statusline`. The installer wiring the spec describes (Behaviours 21–25: the snippet and the
+`[y/N]` question before replacing a `statusLine` you set yourself) was not carried over; install by hand as above.

@@ -1,0 +1,13 @@
+contract=1
+# the full suite takes about 3 s, so check is the same command as test_all
+check='sh tests/run.sh'
+# every tests/*.test.sh file; about 3 s, needs only sh and jq (README "Tests")
+test_all='sh tests/run.sh'
+# {target} is a test file's base name, without .test.sh (tests/statusline.test.sh is statusline); an unknown name exits 1
+test_one='sh tests/run.sh {target}'
+# README "Tests". shfmt is given the shell files' paths, not ".", because inside the sandbox protected paths under
+# .claude/ are masked by unreadable stubs and "shfmt -d ." fails on them; a new shell file outside statusline and
+# tests/ must be added here
+lint='shellcheck -x -- statusline tests/*.sh && shfmt -d statusline tests'
+# shfmt reads its options from .editorconfig
+format='shfmt -w statusline tests'

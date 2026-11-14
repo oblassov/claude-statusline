@@ -1,0 +1,13 @@
+# shfmt v3 reads these sections (https://github.com/mvdan/sh/blob/master/cmd/shfmt/shfmt.1.scd).
+# The shell scripts are POSIX sh; the extensionless statusline script is one too.
+root = true
+
+[*.sh]
+indent_style = space
+indent_size = 2
+switch_case_indent = true
+
+[statusline]
+indent_style = space
+indent_size = 2
+switch_case_indent = true
