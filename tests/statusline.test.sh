@@ -163,6 +163,74 @@ raw_starts 'B4a: a display_name containing fable is orange' "${ESC}[0m${ESC}[38;
 sl "{$OPUS,\"effort\":{\"level\":\"medium\"},$CW}"
 raw_starts 'B4a: an Opus left part has no colour' "${ESC}[0mOpus 5.5 ◐ medium · "
 
+# --- Decision 27: Bedrock and Vertex model IDs. Each ID is also its display_name, as Claude Code may send it.
+HIGH='"effort":{"level":"high"}'
+idn() { # <model.id>: the ID as both model.id and display_name, effort high, the usual context
+  sl "{\"model\":{\"id\":\"$1\",\"display_name\":\"$1\"},$HIGH,$CW}"
+}
+idn anthropic.claude-opus-4-6-v1
+text_is 'Decision 27: a Bedrock ID shows the short name' 'Opus 4.6 ● high · 84k/1000k 8%'
+idn global.anthropic.claude-sonnet-4-5-20250929-v1:0
+text_is 'Decision 27: a Bedrock ID with a date and -v1:0' 'Sonnet 4.5 ● high · 84k/1000k 8%'
+idn us.anthropic.claude-opus-4-8-v1:0
+text_is 'Decision 27: a Bedrock ID with -v1:0' 'Opus 4.8 ● high · 84k/1000k 8%'
+idn anthropic.claude-3-5-sonnet-20241022-v2:0
+text_is 'Decision 27: an old-style Bedrock ID shows display_name' 'anthropic.claude-3-5-sonnet-20241022-v2:0 ● high · 84k/1000k 8%'
+idn arn:aws:bedrock:us-east-1:123456789012:inference-profile/us.anthropic.claude-opus-4-8-v1:0
+text_is 'Decision 27: an inference-profile ARN' 'Opus 4.8 ● high · 84k/1000k 8%'
+idn claude-sonnet-4-5@20250929
+text_is 'Decision 27: a Vertex ID with @date' 'Sonnet 4.5 ● high · 84k/1000k 8%'
+idn claude-opus-5@20261001
+text_is 'Decision 27: a Vertex ID with a major version alone' 'Opus 5 ● high · 84k/1000k 8%'
+idn 'us.anthropic.claude-opus-4-8-v1:0[1m]'
+text_is 'Decision 27: a Bedrock ending followed by [1m]' 'Opus 4.8 ● high · 84k/1000k 8%'
+for id in claude-opus-4-8@default claude-opus-4-8-vintage claude-opus-4-8@2025 claude-opus-4-8-v1:0:2 claude-opus-4-8-v; do
+  sl "{\"model\":{\"id\":\"$id\",\"display_name\":\"Opus GW\"},$HIGH,$CW}"
+  text_is "Decision 27: any other ending shows display_name: $id" 'Opus GW ● high · 84k/1000k 8%'
+done
+idn us.anthropic.claude-fable-5-2-v1:0
+raw_starts 'Decision 27: a Bedrock Fable ID shows the short name, all orange' "${ESC}[0m${ESC}[38;5;208mFable 5.2 ● high${ESC}[0m · "
+
+# --- Decision 27: effort levels in another case or with surrounding spaces.
+lvl() { # <effort.level as a JSON string literal>: Opus 5.5 at that level, the usual context
+  sl "{$OPUS,\"effort\":{\"level\":$1},$CW}"
+}
+lvl '" high "'
+text_is 'Decision 27: a level with surrounding spaces is trimmed and gets its sign' 'Opus 5.5 ● high · 84k/1000k 8%'
+lvl '"High"'
+text_is 'Decision 27: a known level in another case: High' 'Opus 5.5 ● high · 84k/1000k 8%'
+lvl '"HIGH"'
+text_is 'Decision 27: a known level in another case: HIGH' 'Opus 5.5 ● high · 84k/1000k 8%'
+lvl '"LOW"'
+text_is 'Decision 27: a known level in another case: LOW' 'Opus 5.5 ○ low · 84k/1000k 8%'
+lvl '"Medium"'
+text_is 'Decision 27: a known level in another case: Medium' 'Opus 5.5 ◐ medium · 84k/1000k 8%'
+lvl '" XHigh"'
+text_is 'Decision 27: a known level in another case: " XHigh"' 'Opus 5.5 ◉ xhigh · 84k/1000k 8%'
+lvl '"MAX "'
+text_is 'Decision 27: a known level in another case: "MAX "' 'Opus 5.5 ◈ max · 84k/1000k 8%'
+lvl '" Ultra "'
+text_is 'Decision 27: an unknown level is trimmed and keeps its case' 'Opus 5.5 Ultra · 84k/1000k 8%'
+lvl '"x high"'
+text_is 'Decision 27: spaces inside a level are kept: an unknown level' 'Opus 5.5 x high · 84k/1000k 8%'
+lvl '"high\n"'
+text_is 'Decision 27: a control character becomes a space, then is trimmed' 'Opus 5.5 ● high · 84k/1000k 8%'
+lvl '"\n"'
+text_is 'error (Decision 27): a level blank after cleaning is treated as absent' 'Opus 5.5 · 84k/1000k 8%'
+
+# --- Decision 27: display_name loses its surrounding spaces, by the same rule as effort.
+dn() { # <display_name as a JSON string literal>: an ID outside the rule, no effort, no context_window
+  sl "{\"model\":{\"id\":\"my-gateway-opus\",\"display_name\":$1}}"
+}
+dn '"  Opus GW  "'
+text_is 'Decision 27: display_name is trimmed' 'Opus GW · -/- --%'
+dn '"Opus  GW"'
+text_is 'Decision 27: spaces inside display_name are kept' 'Opus  GW · -/- --%'
+dn '"\tOpus GW\n"'
+text_is 'Decision 27: control characters in display_name become spaces, then are trimmed' 'Opus GW · -/- --%'
+sl "{\"model\":{\"id\":5,\"display_name\":\"Opus GW\"},$CW}"
+text_is 'error (Decision 27): a non-string model.id shows display_name' 'Opus GW · 84k/1000k 8%'
+
 # --- Behaviours 5, 6: the context segment. No model, so the line is the segment alone, after the reset.
 # used = input + cache creation + cache read; output tokens never count; numbers and percentage round down.
 ctx() { # <context_window JSON> [VAR=value...]
@@ -196,6 +264,18 @@ sl '{}'
 raw_is 'B6: no context_window at all' "${G}-/- --%$E"
 ctx '{"current_usage":{"input_tokens":84000}}'
 raw_is 'B6 (Decision 19): usage without a size shows no numbers' "${G}-/- --%$E"
+for u in '{}' '{"output_tokens":1200}' '{"input_tokens":"x"}'; do
+  ctx "{\"context_window_size\":1000000,\"current_usage\":$u}"
+  raw_is "Decision 27: a usage object without counts is no usage: $u" "${G}-/1000k --%$E"
+done
+ctx '{"context_window_size":1000000,"current_usage":{"input_tokens":5000,"cache_read_input_tokens":"x"}}'
+raw_is 'Decision 27: one numeric count is enough for a sum' "${G}5k/1000k 0%$E"
+ctx '{"context_window_size":1000000,"current_usage":{"input_tokens":0}}'
+raw_is 'Decision 27: a numeric 0 is a real zero' "${G}0k/1000k 0%$E"
+ctx '{"current_usage":{}}'
+raw_is 'Decision 27: a usage object without counts and no size' "${G}-/- --%$E"
+ctx '{"context_window_size":1000000,"current_usage":5}'
+raw_is 'error (Decision 27): a numeric usage is no usage' "${G}-/1000k --%$E"
 
 ctx '{"context_window_size":"big","current_usage":{"input_tokens":84000}}'
 raw_is 'error: a non-numeric size is treated as absent' "${G}-/- --%$E"
@@ -356,6 +436,15 @@ sl "$NOLEFT_IN" COLUMNS=72
 text_is 'no left part, COLUMNS=72: the full form with no padding and no " · "' "$FULL"
 sl "$NOLEFT_IN" COLUMNS=71
 text_is 'B18: no left part, COLUMNS=71: 7d drops, 18 spaces, 67 columns' "$(sp 18)84k/1000k 8% · cache 4m · misses 0 · 5h 10% 23:00"
+
+# --- Decision 27: the layout counts the trimmed display_name. The full input with display_name "  Opus GW  "
+# (7 columns once trimmed) and no effort: 100 - 4 - 7 - 68 = 21 spaces.
+GW_IN="{\"model\":{\"id\":\"my-gateway-opus\",\"display_name\":\"  Opus GW  \"},$CW,
+ \"prompt_cache\":{\"caching_observed\":true,\"warm\":true,\"ttl\":\"5m\",\"expires_at\":$(($(date +%s) + 210)),\"misses\":0},
+ \"rate_limits\":{\"five_hour\":{\"used_percentage\":10.7,\"resets_at\":1794610800},
+  \"seven_day\":{\"used_percentage\":42,\"resets_at\":1794974400}}}"
+sl "$GW_IN" COLUMNS=100
+text_is 'Decision 27: COLUMNS=100: the trimmed display_name, 21 spaces, 96 columns' "Opus GW$(sp 21)$FULL"
 
 # --- Behaviour 19: every run is current. A run for the same session_id right after another (well inside the
 # old 15 s reuse window) with another model shows its own model: nothing from an earlier run is reused.

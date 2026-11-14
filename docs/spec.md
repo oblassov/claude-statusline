@@ -96,15 +96,26 @@ codes removed unless a colour is named. Unless stated otherwise, no `COLUMNS` is
 2. Given `effort.level` `low`, `medium`, `high`, `xhigh`, `max`, the left part is `Opus 5.5 ○ low`,
    `Opus 5.5 ◐ medium`, `Opus 5.5 ● high`, `Opus 5.5 ◉ xhigh`, `Opus 5.5 ◈ max`; given `ultra`, it is
    `Opus 5.5 ultra`; given no `effort` field, it is `Opus 5.5`. The left part has no colour, except for a
-   Fable model (Behaviour 4a).
+   Fable model (Behaviour 4a). Amended 2026-11-14 (Decision 27): the level is trimmed of surrounding spaces after
+   control characters become spaces, and the sign is matched in any case, so `"High"`, `"HIGH"`, `" high "` and
+   `"high\n"` give `Opus 5.5 ● high`; a known level is shown in lowercase, an unknown one trimmed in its own case
+   (`" Ultra "` → `Opus 5.5 Ultra`).
 3. Given `model.id` `claude-haiku-4-5-20251001` → `Haiku 4.5`; `claude-sonnet-4-6[1m]` → `Sonnet 4.6`;
    `us.anthropic.claude-opus-4-8` → `Opus 4.8`; `claude-opus-5` → `Opus 5`; `claude-fable-5-2` → `Fable 5.2`.
+   Amended 2026-11-14 (Decision 27): the rule also accepts one Bedrock or Vertex version ending after the date,
+   `-v<digits>[:<digits>]` or `@<8-digit date>`, still optionally followed by `[1m]`:
+   `anthropic.claude-opus-4-6-v1` → `Opus 4.6`; `global.anthropic.claude-sonnet-4-5-20250929-v1:0` →
+   `Sonnet 4.5`; an inference-profile ARN ending `/us.anthropic.claude-opus-4-8-v1:0` → `Opus 4.8`;
+   `claude-sonnet-4-5@20250929` → `Sonnet 4.5`.
 4. Given `model.id` `my-gateway-opus` and `display_name` `Opus via Gateway`, the name is `Opus via Gateway`;
    given `claude-3-5-sonnet-20241022` and `display_name` `Claude 3.5 Sonnet`, it is `Claude 3.5 Sonnet`. Given
    no usable `model` at all (no `model.id` matching the rule and no `display_name` string), there is no left
    part, even with `effort.level` `medium`: the line is the right side alone, right-aligned by the same rules.
    With no left part there is nothing to join: ` · ` is never placed before the right side; a form fits while
-   its padding is 0 or more (Decision 19).
+   its padding is 0 or more (Decision 19). Amended 2026-11-14 (Decision 27): `display_name` is trimmed of
+   surrounding spaces after control characters become spaces (`"  Opus GW  "` → `Opus GW`, and the layout counts
+   the trimmed text); spaces inside are kept. Any other ending of a `claude-` ID (`@default`, `-vintage`,
+   `-v1:0:2`) still shows `display_name`.
 4a. Given `model.id` `claude-fable-5-2` and effort `low`, the whole left part, `Fable 5.2 ○ low`, is orange
    (SGR `38;5;208`). The same holds when `model.id` or `display_name` contains `fable` in any case
    (`us.anthropic.claude-fable-5-2`, a gateway alias `Fable via Gateway`). Opus, Sonnet and Haiku have no
@@ -118,7 +129,10 @@ codes removed unless a colour is named. Unless stated otherwise, no `COLUMNS` is
    `199k/200k 99%` yellow.
 6. Given `current_usage` `null` and size 1,000,000, the segment is `-/1000k --%` in green; given no usable
    `context_window_size` either, it is `-/- --%` in green. Given usage (e.g. 84,000) but no usable
-   `context_window_size`, it is also `-/- --%` in green (Decision 19).
+   `context_window_size`, it is also `-/- --%` in green (Decision 19). Amended 2026-11-14 (Decision 27): a
+   `current_usage` object where none of the three counted fields is a number (`{}`, `{output_tokens: 1200}`,
+   `{input_tokens: "x"}`) is no usage, `-/1000k --%` green; one numeric field is enough for a sum, and a numeric
+   0 is a real zero (`{input_tokens: 0}` → `0k/1000k 0%`).
 
 **Prompt cache and misses** (`caching_observed: true` unless stated)
 
@@ -239,6 +253,9 @@ right side does not fit, segments drop from the right.
 - A `display_name` that is empty or blank after control characters become spaces (`""`, `"  "`, `"\n"`), with a
   `model.id` outside the rule: no left part; no ` · ` before the right side (Decision 25).
 - An `effort.level` that is blank after cleaning (`"  "`): treated as absent; no trailing space (Decision 25).
+  Amended 2026-11-14 (Decision 27): the same for `"\n"`, which is blank once its control character becomes a
+  space; a non-string `model.id` (`5`) shows `display_name`; a `current_usage` that is not an object (`5`) is no
+  usage.
 - A warm cache whose `expires_at` is more than its TTL ahead (`1e300`, or a local clock behind the server's):
   the minutes left are clamped to the TTL, `cache 60m` for `1h` and `cache 5m` otherwise, green (Decision 25; the
   human chose clamping over `cache cold`, which a lagging local clock would show for a fresh cache).
@@ -273,7 +290,9 @@ right side does not fit, segments drop from the right.
    the family with its first letter upper-cased, then `<major>` or `<major>.<minor>`. Any other ID shows
    `model.display_name` verbatim. With neither, there is no left part at all, effort included (the human's
    point: an effort level means nothing without its model). Claude Code always sends `model`, so this is only
-   the case of malformed or future input.
+   the case of malformed or future input. Amended 2026-11-14 (Decision 27): the rule also accepts one version
+   ending after the date, Bedrock `-v<digits>[:<digits>]` or Vertex `@<8-digit date>`, before the optional
+   `[1m]`; `display_name` is shown with control characters as spaces and surrounding spaces removed.
 7. Cache segment as before (minute countdown rounded up; green, yellow under half the TTL, red under 10%; blue
    `cache cold`), and misses as before (green 0, yellow 1–5, red above 5); both only while `caching_observed`
    is true. `statusLine.refreshInterval` is 3 (the human's choice: to re-align the right side within 3 s of a
@@ -388,6 +407,20 @@ right side does not fit, segments drop from the right.
     verification below is rewritten for this repository. No behaviour of the script changes. Not taken: Bedrock
     and Vertex model IDs, usage objects without numbers, effort levels in other cases or with spaces, display
     width of wide characters (Decision 8 stands), and the cache-era test setup.
+27. **Input forms the status line misread** (designed in /grill and chosen by the human, 2026-11-14). This takes
+    three items of Decision 26's "Not taken" list: Bedrock and Vertex model IDs, usage objects without numbers,
+    and effort levels in other cases or with spaces. (a) Bedrock and Vertex IDs are covered by the name rule and
+    show the short name, so a raw ID sent as `display_name` cannot take ~50 columns and push `7d` and `5h` off
+    the line. (b) Only the documented endings are accepted, `-v<digits>[:<digits>]` and `@<8-digit date>`, each
+    optionally followed by `[1m]`: a strict rule never turns an unfamiliar ID into a wrong name, so a future
+    ending (`@default`) shows `display_name` until the rule is extended. (c) A `current_usage` object where none
+    of `input_tokens`, `cache_creation_input_tokens` or `cache_read_input_tokens` is a number counts as no usage,
+    `-/<size>k --%`: `0k` and `0%` would claim a measurement that was not made. (d) The effort sign is matched
+    after trimming surrounding spaces and ignoring case; spaces inside a level are kept (`"x high"` is unknown).
+    (e) A known level is shown in its lowercase word whatever its input case; an unknown level is shown trimmed,
+    in its own case. (f) `display_name` loses its surrounding spaces by the same rule as effort: control
+    characters become spaces, then leading and trailing spaces are removed. Not taken: display width of wide
+    characters (Decision 8 stands), other model ID forms (27(b), Decision 6), and the cache-era test setup.
 
 ## Deferred questions
 

@@ -12,16 +12,20 @@ command -v jq >/dev/null 2>&1 || exit 0
 # characters. The program sits in single quotes, so it must not contain one, not even in a comment.
 program='
 def kilo: . / 1000 | floor | tostring + "k";
-def clean: gsub("[[:cntrl:]]"; " ");
-# Input text that holds something besides spaces.
-def nonblank: select(test("[^ ]"));
+# Leading and trailing spaces removed (defined here: jq 1.6 has no trim).
+def trim: sub("\\A +"; "") | sub(" +\\z"; "");
+# A text field of the left part as shown: control characters become spaces, then surrounding spaces go; none
+# when blank.
+def shown: gsub("[[:cntrl:]]"; " ") | trim | select(. != "");
 def model_id: .model | objects | .id | strings;
 def display_name: .model | objects | .display_name | strings;
+# The name rule: [any prefix ending in . or /]claude-<family>-<M>[-<m>][-<8-digit date>], then at most one
+# version ending, Bedrock -v<n>[:<n>] or Vertex @<8-digit date>, then [1m]. Any other ID shows display_name.
 def model_name:
   [model_id
-   | capture("^(.*[./])?claude-(?<f>[a-z]+)-(?<M>[0-9]{1,2})(-(?<m>[0-9]{1,2}))?(-[0-9]{8})?(\\[1m\\])?$")
+   | capture("^(.*[./])?claude-(?<f>[a-z]+)-(?<M>[0-9]{1,2})(-(?<m>[0-9]{1,2}))?(-[0-9]{8})?(-v[0-9]+(:[0-9]+)?|@[0-9]{8})?(\\[1m\\])?$")
    | (.f[:1] | ascii_upcase) + .f[1:] + " " + .M + (if .m then "." + .m else "" end)][0]
-  // ([display_name | clean | nonblank][0]);
+  // ([display_name | shown][0]);
 def fable: [model_id, display_name | ascii_downcase | contains("fable")] | any;
 def effort_sign: {low: "○", medium: "◐", high: "●", xhigh: "◉", max: "◈"}[.];
 def seg($sgr; $text): {sgr: $sgr, text: $text};
@@ -31,18 +35,20 @@ def traffic($yellow; $red): if . >= $red then "31" elif . >= $yellow then "33" e
 # The left part: the model name, then the effort sign and level; none without a model name.
 def left_part:
   model_name as $name
-  | ([.effort | objects | .level | strings | clean | nonblank][0]) as $level
   | select($name != null)
-  | ($level | if . then effort_sign else null end) as $sign
-  | seg((if fable then "38;5;208" else "" end);
-      $name + (if $level == null then "" elif $sign then " \($sign) \($level)" else " \($level)" end));
+  # A known level, matched in any case, shows its sign and lowercase word; an unknown one shows itself.
+  | ([.effort | objects | .level | strings | shown
+     | ascii_downcase as $word | ($word | effort_sign) as $sign
+     | if $sign then " \($sign) \($word)" else " \(.)" end][0] // "") as $effort
+  | seg((if fable then "38;5;208" else "" end); $name + $effort);
 
 # Context: input + cache creation + cache read against context_window_size; no numbers without a usable size.
+# Only the numeric counts are summed; a usage object with none of the three is no usage.
 def context_seg:
   ([.context_window | objects | .context_window_size | numbers | select(. > 0)][0]) as $size
   | (if $size == null then null
      else [.context_window.current_usage | objects
-       | [.input_tokens, .cache_creation_input_tokens, .cache_read_input_tokens | numbers] | add // 0][0]
+       | [.input_tokens, .cache_creation_input_tokens, .cache_read_input_tokens | numbers] | add][0]
      end) as $used
   | seg(($used // 0 | traffic(102000; 204000));
       (if $size == null then "-/- --%"
