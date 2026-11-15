@@ -43,9 +43,12 @@ this repository's settings, nor yours, nor your shell's environment reaches a te
 ## Origin
 
 This was built inside the claude-config repository and moved out on 2026-11-13 before it was ever committed
-there. `docs/spec.md` is the specification from the design interview, with every decision and the amendments made
-during implementation, three code reviews and the 2026-11-14 simplification.
+there. The installer wiring it had there (a settings snippet, and a `[y/N]` question before replacing a
+`statusLine` you set yourself) was not carried over; install by hand as above.
 
-Paths in the spec (`hooks/statusline`, `install.sh`, `settings.snippet.json`) refer to the claude-config layout;
-here the script is `statusline`. The installer wiring the spec describes (Behaviours 21–25: the snippet and the
-`[y/N]` question before replacing a `statusLine` you set yourself) was not carried over; install by hand as above.
+The tests in `tests/statusline.test.sh` specify the behaviour. `docs/adr/` records the decisions that are hard to
+reverse, `GLOSSARY.md` defines the terms, and `CLAUDE.md` holds the facts the code cannot show: the runtime
+budget, how the auto-compact window is found, and the proposals already declined. The specification from the
+design interview, with its amendments, is in git history: `git show 66b4068:docs/spec.md`. Its paths
+(`hooks/statusline`, `install.sh`, `settings.snippet.json`) are claude-config's, and its Behaviours 21–25, the
+installer wiring, were never carried over.

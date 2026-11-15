@@ -1,0 +1,106 @@
+# Glossary
+
+The words this project uses for its domain concepts, with their exact meanings. Use these words, in these
+senses, in conversation, specifications, code and tests.
+
+## Auto-compact window
+
+The number of tokens at which Claude Code compacts the conversation, as the user chose it for the current model
+(with `/autocompact`, a setting, or the environment).
+
+- **Boundaries:** "auto", or nothing set, means no auto-compact window is in effect. The value chosen may be
+  larger than the context window; the **Cap** is what never exceeds it.
+- **Not to be confused with:** **Context window** (the model's full capacity); **Rate-limit window** (a usage
+  limit of the account).
+- **Avoid:** bare "window" (three concepts share it); "compaction point" and "compact window" (the same thing
+  under other names).
+
+## Cap
+
+The number the context used is measured against: the auto-compact window in effect, or the context window when
+there is none.
+
+- **Boundaries:** never more than the context window. No cap when the context window is unknown.
+- **Avoid:** "size" and "limit" (each names the context window).
+
+## Context used
+
+The tokens the conversation takes up after the latest call: input plus cache creation plus cache read.
+
+- **Boundaries:** output tokens never count. Absent before the first call and right after compaction. A usage
+  report with none of the three counts is absent, not zero.
+
+## Context window
+
+The model's full token capacity, as Claude Code reports it for the session (for example 200k or 1M).
+
+- **Not to be confused with:** **Auto-compact window** (where compaction happens, at most this); **Cap** (what
+  the context segment measures against).
+
+## Effort sign
+
+The glyph shown before a known effort level in the left part. The glyph fills up as the effort rises.
+
+- **Boundaries:** only for known levels, matched in any case. An unknown level shows its word with no sign.
+
+## Gap
+
+The run of spaces between the left part and the right side.
+
+- **Boundaries:** with a left part, a right side fits when the gap is 3 or more. A gap of exactly 3 joins the
+  two sides with ` · ` instead of spaces. Without a left part there is nothing to join, and a right side fits
+  with 0 or more spaces before it.
+
+## Left part
+
+The segments at the start of the line; today exactly one, the model's name and the effort.
+
+- **Boundaries:** never dropped. Absent when there is no usable model name, and then the effort is absent too.
+  Uncoloured, except orange for a Fable model.
+- **Not to be confused with:** **Right side**.
+
+## Name rule
+
+The rule that turns a Claude model ID into its short name (`claude-opus-5-5` → `Opus 5.5`) and gives the
+canonical name that per-model settings are keyed by.
+
+- **Boundaries:** accepts a provider prefix, a date, one Bedrock or Vertex version ending, and the 1M suffix.
+  Any other ID shows Claude Code's display name instead, and has no canonical name.
+
+## Placeholder
+
+The uncoloured text a segment shows while its value is missing (`cache -`, `misses -`, `5h --%`, `7d --%`). It
+keeps the line the same shape.
+
+- **Boundaries:** laid out like any segment, but dropped before every real segment. Never faint.
+- **Not to be confused with:** the context segment's `-` forms (`-/1M --%`). Those are coloured, never dropped,
+  and not placeholders.
+
+## Rate-limit window
+
+One of the account's two usage limits, 5-hour and 7-day, each with its used percentage and reset time.
+
+- **Boundaries:** shared by every session of the account. Shown only when the current input carries it,
+  otherwise as a placeholder.
+- **Avoid:** bare "window".
+
+## Right side
+
+The segments after the left part, in the fixed order context, cache, misses, 5h, 7d, right-aligned to end 4
+columns before the terminal's width.
+
+- **Boundaries:** when it does not fit, segments drop whole: placeholders first, then real segments, each group
+  from the right. The context is never dropped.
+- **Avoid:** "full form" and "compact form". There has been only one form since 2026-11-14; "full form" in
+  older text means the whole right side.
+
+## Segment
+
+One item of the line: a value, with its label where it has one, drawn in its colour. Both sides are made of
+segments: today the left part holds one (the model and the effort), and the right side holds five (context,
+cache, misses, 5h, 7d).
+
+- **Boundaries:** one form, never shortened; shown whole or not at all. Only segments of the right side drop,
+  and the context segment never does.
+- **Not to be confused with:** **Left part** and **Right side** (the two sides of the line, each made of
+  segments).
