@@ -105,13 +105,14 @@ def cache_segs:
 
 # Rate limits, only from the input: a rate-limit window is valid with a numeric used_percentage; an uncoloured
 # placeholder stands in for one that is not. Its reset time is shown when resets_at is a number that is a
-# representable time.
+# representable time. localtime goes first because it raises a catchable error for an unrepresentable time, where
+# strflocaltime on the number aborts jq 1.7, and likely 1.6.
 def rate_segs:
   (["five_hour", "5h", "%H:%M"], ["seven_day", "7d", "%a %H:%M"]) as [$key, $label, $fmt]
   | (.rate_limits | objects | .[$key] | objects
      | (.used_percentage | numbers | floor) as $p
      | seg(($p | traffic(75; 90));
-         "\($label) \($p)%" + ((.resets_at | numbers | (try strflocaltime($fmt)) | " " + .) // "")))
+         "\($label) \($p)%" + ((.resets_at | numbers | (try (localtime | strflocaltime($fmt))) | " " + .) // "")))
     // placeholder("\($label) --%");
 
 def paint: if .sgr == "" then .text else "\u001b[\(.sgr)m\(.text)\u001b[0m" end;
