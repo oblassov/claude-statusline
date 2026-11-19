@@ -1,6 +1,8 @@
-# claude-statusline
+# CLAUDE.md
 
-Facts about this project that the tree cannot show. Terms are defined in `GLOSSARY.md`; hard-to-reverse
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+Facts about claude-statusline that the tree cannot show. Terms are defined in `GLOSSARY.md`; hard-to-reverse
 decisions are in `docs/adr/`.
 
 ## Runtime budget
@@ -41,6 +43,12 @@ Code reviews keep raising these. The human has declined each one; raise it again
   for its rate-limit windows until its first response.
 - A compact form of the right side for narrow terminals: removed on 2026-11-14. Each segment has one form, and
   segments drop instead.
+
+## jq 1.6
+
+The script must keep working on `jq` 1.6 (ADR 0001), but the tests run under whatever `jq` is installed (1.8.2
+here), so nothing checks 1.6. After a change to the jq program, confirm that every builtin it uses exists in 1.6,
+or run the suite under a 1.6 binary.
 
 ## Manual checks
 
