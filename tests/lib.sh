@@ -3,10 +3,13 @@
 #
 # Isolation: HOME and TMPDIR point into a fresh scratch directory, removed at exit; a test writes only inside it.
 #
-# Helpers (each records one pass or one fail):
+# Assertions (each records one pass or one fail):
 #   ok <label> <cmd...>        passes when the command exits 0; its output is kept in $T/cap for the report
 #   rc_is <label> <n>          $rc, set by the test file's last run, is n
+#   _record <label> <status>   passes when status is 0; a failure shows $T/cap
+# Other helpers:
 #   finish                     print passed=N failed=M and exit non-zero on any failure
+#   have <tool>                true when the tool is on PATH
 # Tests assert behaviour (exit status, the structured tokens a script prints), never the wording of prose.
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd -P) || exit 2
@@ -28,8 +31,8 @@ passed=0
 failed=0
 rc=0
 
-_record() { # label, status, expect: 0 = pass on zero, 1 = pass on non-zero
-  if { [ "$3" = 0 ] && [ "$2" -eq 0 ]; } || { [ "$3" = 1 ] && [ "$2" -ne 0 ]; }; then
+_record() { # label, status: passes on zero
+  if [ "$2" -eq 0 ]; then
     passed=$((passed + 1))
   else
     failed=$((failed + 1))
@@ -42,13 +45,13 @@ ok() {
   _l=$1
   shift
   "$@" >"$T/cap" 2>&1
-  _record "$_l" $? 0
+  _record "$_l" $?
 }
 
 rc_is() {
   : >"$T/cap"
   [ "$rc" -eq "$2" ]
-  _record "$1 (exit $rc, wanted $2)" $? 0
+  _record "$1 (exit $rc, wanted $2)" $?
 }
 
 finish() {

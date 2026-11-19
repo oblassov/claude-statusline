@@ -29,13 +29,11 @@ def display_name: .model | objects | .display_name | strings;
 def name_parts:
   model_id
   | capture("^(.*[./])?claude-(?<f>[a-z]+)-(?<M>[0-9]{1,2})(-(?<m>[0-9]{1,2}))?(-[0-9]{8})?(-v[0-9]+(:[0-9]+)?|@[0-9]{8})?(\\[1m\\])?$");
-# The definitions below that take $parts are given [name_parts][0], computed once per line: null for an ID outside
-# the name rule.
-def model_name($parts):
-  [$parts | objects | (.f[:1] | ascii_upcase) + .f[1:] + " " + .M + (if .m then "." + .m else "" end)][0]
-  // ([display_name | shown][0]);
+def model_name:
+  (name_parts | (.f[:1] | ascii_upcase) + .f[1:] + " " + .M + (if .m then "." + .m else "" end))
+  // (display_name | shown);
 # The canonical name, claude-<family>-<M>[-<m>], that keys modelSettings; none for an ID outside the name rule.
-def canonical_name($parts): [$parts | objects | "claude-\(.f)-\(.M)" + (if .m then "-" + .m else "" end)][0];
+def canonical_name: name_parts | "claude-\(.f)-\(.M)" + (if .m then "-" + .m else "" end);
 def fable: [model_id, display_name | ascii_downcase | contains("fable")] | any;
 def effort_sign: {low: "○", medium: "◐", high: "●", xhigh: "◉", max: "◈"}[.];
 def seg($sgr; $text): {sgr: $sgr, text: $text};
@@ -45,21 +43,20 @@ def placeholder($text): seg(""; $text) + {placeholder: true};
 def traffic($yellow; $red): if . >= $red then "31" elif . >= $yellow then "33" else "32" end;
 
 # The left part: the model name, then the effort sign and level; none without a model name.
-def left_part($parts):
-  model_name($parts) as $name
-  | select($name != null)
+def left_part:
+  model_name as $name
   # A known level, matched in any case, shows its sign and lowercase word; an unknown one shows itself.
-  | ([.effort | objects | .level | strings | shown
-     | ascii_downcase as $word | ($word | effort_sign) as $sign
-     | if $sign then " \($sign) \($word)" else " \(.)" end][0] // "") as $effort
+  | ((.effort | objects | .level | strings | shown
+      | ascii_downcase as $word | ($word | effort_sign) as $sign
+      | if $sign then " \($sign) \($word)" else " \(.)" end) // "") as $effort
   | seg((if fable then "38;5;208" else "" end); $name + $effort);
 
 # The user settings file as an object; none when it was not passed or is not a JSON object.
 def user_settings: $ARGS.named.user | strings | (try fromjson catch null) | objects;
 # The auto-compact window the user settings set for the current model: its modelSettings entry, else the
 # top-level value; the first that is a number from 100,000 to 1,000,000 or "auto" decides, and "auto" sets none.
-def settings_window($parts):
-  canonical_name($parts) as $cn
+def settings_window:
+  [canonical_name][0] as $cn
   | [user_settings
      | (select($cn != null) | .modelSettings | objects | .[$cn] | objects | .autoCompactWindow), .autoCompactWindow
      | select(. == "auto" or (type == "number" and . >= 100000 and . <= 1000000))][0]
@@ -72,22 +69,22 @@ def env_window:
   | (.n | tonumber) * {"": 1, k: 1000, M: 1000000}[.u]
   | if . < 100000 then 100000 elif . > 1000000 then 1000000 else . end;
 # The auto-compact window in effect: the env var beats the user settings.
-def compact_window($parts): [env_window][0] // settings_window($parts);
+def compact_window: env_window // settings_window;
 
 # Context: input + cache creation + cache read against the cap, the auto-compact window in effect, else
-# context_window_size; no numbers without a usable size.
+# context_window_size; green and no numbers without a usable size.
 # Only the numeric counts are summed; a usage object with none of the three is no usage.
-def context_seg($parts):
-  ([.context_window | objects | .context_window_size | numbers | select(. > 0)][0]) as $size
-  | (if $size == null then null
-     else [.context_window.current_usage | objects
-       | [.input_tokens, .cache_creation_input_tokens, .cache_read_input_tokens | numbers] | add][0]
-     end) as $used
-  | (if $size == null then null else [compact_window($parts), $size] | min end) as $cap
-  | seg(($used // 0 | traffic(85000; 170000));
-      (if $cap == null then "-/- --%"
-       elif $used == null then "-/\($cap | tokens) --%"
-       else "\($used | tokens)/\($cap | tokens) \($used * 100 / $cap | floor)%" end));
+def context_seg:
+  [.context_window | objects | .context_window_size | numbers | select(. > 0)][0] as $size
+  | if $size == null then seg("32"; "-/- --%")
+    else
+      [.context_window.current_usage | objects
+       | [.input_tokens, .cache_creation_input_tokens, .cache_read_input_tokens | numbers] | add][0] as $used
+      | ([compact_window, $size] | min) as $cap
+      | seg(($used // 0 | traffic(85000; 170000));
+          if $used == null then "-/\($cap | tokens) --%"
+          else "\($used | tokens)/\($cap | tokens) \($used * 100 / $cap | floor)%" end)
+    end;
 
 # Prompt cache and misses while caching is observed, else both placeholders; the misses placeholder also when
 # misses is not a number. The countdown is minutes left, rounded up and at most the TTL (1h, or 5m when anything
@@ -96,71 +93,68 @@ def context_seg($parts):
 def cache_segs:
   now as $now
   | [.prompt_cache | objects | select(.caching_observed == true)][0] as $pc
-  | ([$pc | objects
-      | if .warm == true and (.expires_at | type) == "number" and .expires_at > $now then
-          (if .ttl == "1h" then 3600 else 300 end) as $ttl
-          | ([.expires_at - $now, $ttl] | min) as $left
-          | seg((if $left < $ttl / 10 then "31" elif $left < $ttl / 2 then "33" else "32" end);
-              "cache \($left / 60 | ceil)m")
-        else seg("34"; "cache cold") end][0] // placeholder("cache -")),
-    ([$pc | objects | .misses | numbers
-      | seg((if . > 5 then "31" elif . > 0 then "33" else "32" end); "misses \(.)")][0] // placeholder("misses -"));
+  | (($pc | objects
+       | if .warm == true and (.expires_at | type) == "number" and .expires_at > $now then
+           (if .ttl == "1h" then 3600 else 300 end) as $ttl
+           | ([.expires_at - $now, $ttl] | min) as $left
+           | seg((if $left < $ttl / 10 then "31" elif $left < $ttl / 2 then "33" else "32" end);
+               "cache \($left / 60 | ceil)m")
+         else seg("34"; "cache cold") end) // placeholder("cache -")),
+    (($pc | objects | .misses | numbers
+      | seg((if . > 5 then "31" elif . > 0 then "33" else "32" end); "misses \(.)")) // placeholder("misses -"));
 
-# Rate limits, only from the input: a window is valid with a numeric used_percentage; an uncoloured placeholder
-# stands in for one that is not. Its reset time is shown when resets_at is a number that is a representable time.
-def window: objects | select(.used_percentage | type == "number") | {used_percentage, resets_at};
+# Rate limits, only from the input: a rate-limit window is valid with a numeric used_percentage; an uncoloured
+# placeholder stands in for one that is not. Its reset time is shown when resets_at is a number that is a
+# representable time.
 def rate_segs:
   (["five_hour", "5h", "%H:%M"], ["seven_day", "7d", "%a %H:%M"]) as [$key, $label, $fmt]
-  | [.rate_limits | objects | .[$key] | window
-     | (.used_percentage | floor) as $p
+  | (.rate_limits | objects | .[$key] | objects
+     | (.used_percentage | numbers | floor) as $p
      | seg(($p | traffic(75; 90));
-         "\($label) \($p)%"
-         + ([.resets_at | numbers | try strflocaltime($fmt) catch empty | " " + .][0] // ""))][0]
+         "\($label) \($p)%" + ((.resets_at | numbers | (try strflocaltime($fmt)) | " " + .) // "")))
     // placeholder("\($label) --%");
 
 def paint: if .sgr == "" then .text else "\u001b[\(.sgr)m\(.text)\u001b[0m" end;
-# A list of segments joined by " · ", and its width.
+# A list of segments joined by " · ", and its width; an empty list is 0 wide.
 def side: map(paint) | join(" · ");
-def width: (map(.text | length) | add) + 3 * (length - 1);
-# The right side without the first $k segments of its drop order: placeholders from the right, then real segments
-# from the right; the context, first, never drops. The segments kept stay in their order.
-def without_first($k):
+def width: map(.text) | join(" · ") | length;
+# The drop order of the right side, as indices: placeholders from the right, then real segments from the right; the
+# context, first, never drops.
+def drop_order:
   length as $n
-  | (([range(1; $n) as $i | select(.[$i].placeholder) | $i] | reverse)
-     + ([range(1; $n) as $i | select(.[$i].placeholder | not) | $i] | reverse))[:$k] as $gone
-  | [to_entries[] | select(.key as $i | any($gone[]; . == $i) | not) | .value];
+  | ([range(1; $n) as $i | select(.[$i].placeholder) | $i] | reverse)
+    + ([range(1; $n) as $i | select(.[$i].placeholder | not) | $i] | reverse);
 # COLUMNS when it is a plain number: one to five digits, no leading zero; else null.
 def columns: $ENV.COLUMNS | strings | select(test("\\A[1-9][0-9]{0,4}\\z")) | tonumber;
 
 # Layout: the right side ends 4 columns before COLUMNS. The right side with the fewest segments dropped that fits
-# is used, dropping in the order of without_first: placeholders, then real segments, each from the right; the
-# context is never dropped. With a left part a right side fits at a gap of 3 or more, and a gap of exactly 3 joins
-# the sides with " · "; without one, there is nothing to join and a right side fits at a padding of 0 or more.
-# When none fits, the left part and the context are joined unpadded. Without a usable COLUMNS the left part and
-# the whole right side are joined. The line begins with a colour reset.
+# is used, dropping in drop_order: placeholders, then real segments, each from the right; the context is never
+# dropped; the segments kept stay in their order. The left part is a list of none or one segment. With a left part
+# a right side fits at a gap of 3 or more, and a gap of exactly 3 joins the sides with " · "; without one, there
+# is nothing to join and a right side fits at a padding of 0 or more. When none fits, the left part and the
+# context are joined unpadded. Without a usable COLUMNS the left part and the whole right side are joined. The
+# line begins with a colour reset.
 def line:
-  [name_parts][0] as $parts
-  | [left_part($parts)][0] as $left
-  | [context_seg($parts), cache_segs, rate_segs] as $right
-  | ($left | if . then paint else "" end) as $lp
-  | (if $left then $lp + " · " else "" end) as $joined
+  [left_part] as $left
+  | [context_seg, cache_segs, rate_segs] as $right
   | [columns][0] as $cols
   | "\u001b[0m"
-    + if $cols == null then $joined + ($right | side)
+    + if $cols == null then $left + $right | side
       else
-        ($cols - 4 - ($left.text // "" | length)) as $avail
-        | (if $left then 3 else 0 end) as $need
-        | ([range(0; $right | length) as $k | $right | without_first($k) | select($avail - width >= $need)][0])
+        ($cols - 4 - ($left | width)) as $avail
+        | (3 * ($left | length)) as $need
+        | ($right | drop_order) as $order
+        | [range(0; $right | length) as $k | $right | del(.[$order[:$k][]]) | select($avail - width >= $need)][0]
           as $pick
-        | if $pick == null then $joined + ($right[:1] | side)
+        | if $pick == null then $left + $right[:1] | side
           else
             ($avail - ($pick | width)) as $gap
-            | if $left and $gap == 3 then $joined + ($pick | side)
-              else $lp + (" " * $gap // "") + ($pick | side) end
+            | if $left != [] and $gap == 3 then $left + $pick | side
+              else ($left | side) + (" " * $gap // "") + ($pick | side) end
           end
       end;
 
-input | if type != "object" then empty else line end'
+input | objects | line'
 
 # The user settings file, ${CLAUDE_CONFIG_DIR:-$HOME/.claude}/settings.json, passed to jq as text when it is a
 # readable file: jq would abort on a missing one. None when neither variable is set.
