@@ -30,7 +30,9 @@ it reads from `CLAUDE_CODE_AUTO_COMPACT_WINDOW`, else from the user settings
 saves it, else the top-level `autoCompactWindow`); without one, the cap is the model's context window. Managed
 settings, the project's `.claude/settings*.json` and the `--autocompact` and `--settings` flags are not read.
 Until a value arrives, its segment shows an uncoloured placeholder (`cache - · misses - · 5h --% · 7d --%`), so
-the line keeps its shape before the first response, and for good on the rate limits of a non-subscriber.
+the line keeps its shape before the first response, and for good on the rate limits of a non-subscriber. Each
+session shows the rate limits of its own last response, so an idle session can show older 5h and 7d values than
+an active one (`docs/adr/0002-each-session-shows-its-own-rate-limits.md`).
 
 ## Tests
 

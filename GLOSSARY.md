@@ -25,10 +25,11 @@ there is none.
 
 ## Context used
 
-The tokens the conversation takes up after the latest call: input plus cache creation plus cache read.
+The tokens the conversation takes up after the latest call: input plus cache creation plus cache read plus
+output. It equals the token count Claude Code's verbose mode shows above the input box.
 
-- **Boundaries:** output tokens never count. Absent before the first call and right after compaction. A usage
-  report with none of the three counts is absent, not zero.
+- **Boundaries:** absent before the first call and right after compaction. A usage report with none of the four
+  counts is absent, not zero.
 
 ## Context window
 

@@ -122,10 +122,9 @@ silent() {
   _record "$1" $?
 }
 
-# The sample input: Opus 5.5 at effort medium, 8500 + 5000 + 70500 = 84,000 used (output tokens never count) of
-# 1,000,000.
+# The sample input: Opus 5.5 at effort medium, 7300 + 5000 + 70500 + 1200 output = 84,000 used of 1,000,000.
 SAMPLE_IN='{"model":{"id":"claude-opus-5-5"},"effort":{"level":"medium"},
- "context_window":{"context_window_size":1000000,"current_usage":{"input_tokens":8500,
+ "context_window":{"context_window_size":1000000,"current_usage":{"input_tokens":7300,
  "cache_creation_input_tokens":5000,"cache_read_input_tokens":70500,"output_tokens":1200}}}'
 
 # --- The thinnest path, input to line
@@ -250,7 +249,7 @@ sl "{\"model\":{\"id\":5,\"display_name\":\"Opus GW\"},$CW}"
 text_is 'error: a non-string model.id shows display_name' "Opus GW · 84k/1M 8% · $P"
 
 # --- The context segment. No model, so the line is the segment, then the placeholders.
-# used = input + cache creation + cache read; output tokens never count; numbers and percentage round down.
+# used = input + cache creation + cache read + output; numbers and percentage round down.
 ctx() { # <context_window JSON>
   sl "{\"context_window\":$1}"
 }
@@ -265,7 +264,7 @@ raw_is 'context 169,999 used is yellow' "$E$(seg 33 '169k/1M 16%') · $P"
 ctx '{"context_window_size":1000000,"current_usage":{"input_tokens":170000}}'
 raw_is 'context 170,000 used is red' "$E$(seg 31 '170k/1M 17%') · $P"
 ctx '{"context_window_size":1000000,"current_usage":{"input_tokens":1000,"cache_creation_input_tokens":1000,"cache_read_input_tokens":100000,"output_tokens":50000}}'
-raw_is 'the three input counts are summed, output tokens are not' "$E$(seg 33 '102k/1M 10%') · $P"
+raw_is 'the three input counts and output are summed' "$E$(seg 33 '152k/1M 15%') · $P"
 ctx '{"context_window_size":200000,"current_usage":{"input_tokens":199999}}'
 raw_is '199,999 of 200,000 is 199k/200k 99%, red' "$E$(seg 31 '199k/200k 99%') · $P"
 
@@ -275,10 +274,12 @@ sl '{}'
 raw_is 'no context_window at all' "$E$(seg 32 '-/- --%') · $P"
 ctx '{"current_usage":{"input_tokens":84000}}'
 raw_is 'usage without a size shows no numbers' "$E$(seg 32 '-/- --%') · $P"
-for u in '{}' '{"output_tokens":1200}' '{"input_tokens":"x"}'; do
+for u in '{}' '{"input_tokens":"x"}'; do
   ctx "{\"context_window_size\":1000000,\"current_usage\":$u}"
   raw_is "a usage object without counts is no usage: $u" "$E$(seg 32 '-/1M --%') · $P"
 done
+ctx '{"context_window_size":1000000,"current_usage":{"output_tokens":1200}}'
+raw_is 'output tokens alone are usage' "$E$(seg 32 '1k/1M 0%') · $P"
 ctx '{"context_window_size":1000000,"current_usage":{"input_tokens":0}}'
 raw_is 'a numeric 0 is a real zero' "$E$(seg 32 '0k/1M 0%') · $P"
 
