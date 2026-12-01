@@ -34,8 +34,8 @@ the line keeps its shape before the first response, and for good on the rate lim
 
 ## Tests
 
-The commands are in `.claude/contract`: `test_all` runs every test file, `test_one` one file by base name
-(`statusline`), `lint` runs `shellcheck` and `shfmt`, and `format` rewrites with `shfmt`. The tests point `HOME`
+`make test` runs every test file, `make lint` runs `shellcheck` and `shfmt`, and `make format` rewrites with
+`shfmt`. `sh tests/run.sh statusline` runs one test file by its base name. The tests point `HOME`
 and `TMPDIR` into a scratch directory, and give each run of the script its own working directory, which holds its
 `CLAUDE_CONFIG_DIR` and `XDG_CACHE_HOME`, with `CLAUDE_CODE_AUTO_COMPACT_WINDOW` and `COLUMNS` cleared, so neither
 this repository's settings, nor yours, nor your shell's environment reaches a test. They need only `sh` and `jq`.
