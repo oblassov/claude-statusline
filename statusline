@@ -9,8 +9,8 @@ set -u
 
 command -v jq >/dev/null 2>&1 || exit 0
 
-# The jq program reads the first JSON value on stdin and prints the line. Segments are {sgr, text}; widths count
-# characters. The program sits in single quotes, so it must not contain one, not even in a comment.
+# The jq program reads the first JSON value on stdin and prints the line. Segments are {sgr, text}, and a segment
+# of the right side may add its short form, {short}; widths count characters. The program sits in single quotes, so it must not contain one, not even in a comment.
 program='
 # A token count: below a million floored to thousands ("84k"); from a million floored to one decimal of millions,
 # ".0" dropped ("1M", "1.2M"). Built from integers, so no float is ever printed.
@@ -73,24 +73,29 @@ def compact_window: env_window // settings_window;
 
 # Context: input + cache creation + cache read + output against the cap, the auto-compact window in effect, else
 # context_window_size; green and no numbers without a usable size.
-# Only the numeric counts are summed; a usage object with none of the four is no usage.
+# Only the numeric counts are summed; a usage object with none of the four is no usage. The short form drops the cap
+# ("84k 8%", "- --%").
 def context_seg:
   [.context_window | objects | .context_window_size | numbers | select(. > 0)][0] as $size
-  | if $size == null then seg("32"; "-/- --%")
+  | if $size == null then seg("32"; "-/- --%") + {short: "- --%"}
     else
       [.context_window.current_usage | objects
        | [.input_tokens, .cache_creation_input_tokens, .cache_read_input_tokens, .output_tokens | numbers] | add][0]
          as $used
       | ([compact_window, $size] | min) as $cap
-      | seg(($used // 0 | traffic(85000; 170000));
-          if $used == null then "-/\($cap | tokens) --%"
-          else "\($used | tokens)/\($cap | tokens) \($used * 100 / $cap | floor)%" end)
+      | if $used == null then seg("32"; "-/\($cap | tokens) --%") + {short: "- --%"}
+        else
+          "\($used * 100 / $cap | floor)%" as $pct
+          | seg(($used | traffic(85000; 170000)); "\($used | tokens)/\($cap | tokens) \($pct)")
+            + {short: "\($used | tokens) \($pct)"}
+        end
     end;
 
 # Prompt cache and misses while caching is observed, else both placeholders; the misses placeholder also when
 # misses is not a number. The countdown is minutes left, rounded up and at most the TTL (1h, or 5m when anything
 # else), so a local clock behind the server clock changes nothing; yellow under half the TTL, red under a tenth;
-# blue "cache cold" once expired. now is read once, so the two tests agree.
+# blue "cache cold" once expired. now is read once, so the two tests agree. The short forms drop the labels ("4m",
+# "cold", "2").
 def cache_segs:
   now as $now
   | [.prompt_cache | objects | select(.caching_observed == true)][0] as $pc
@@ -98,22 +103,26 @@ def cache_segs:
        | if .warm == true and (.expires_at | type) == "number" and .expires_at > $now then
            (if .ttl == "1h" then 3600 else 300 end) as $ttl
            | ([.expires_at - $now, $ttl] | min) as $left
-           | seg((if $left < $ttl / 10 then "31" elif $left < $ttl / 2 then "33" else "32" end);
-               "cache \($left / 60 | ceil)m")
-         else seg("34"; "cache cold") end) // placeholder("cache -")),
+           | "\($left / 60 | ceil)m" as $mins
+           | seg((if $left < $ttl / 10 then "31" elif $left < $ttl / 2 then "33" else "32" end); "cache \($mins)")
+             + {short: $mins}
+         else seg("34"; "cache cold") + {short: "cold"} end) // placeholder("cache -")),
     (($pc | objects | .misses | numbers
-      | seg((if . > 5 then "31" elif . > 0 then "33" else "32" end); "misses \(.)")) // placeholder("misses -"));
+      | seg((if . > 5 then "31" elif . > 0 then "33" else "32" end); "misses \(.)") + {short: "\(.)"})
+     // placeholder("misses -"));
 
 # Rate limits, only from the input: a rate-limit window is valid with a numeric used_percentage; an uncoloured
 # placeholder stands in for one that is not. Its reset time is shown when resets_at is a number that is a
 # representable time. localtime goes first because it raises a catchable error for an unrepresentable time, where
-# strflocaltime on the number aborts jq 1.7, and likely 1.6.
+# strflocaltime on the number aborts jq 1.7, and likely 1.6. The short form of 5h drops its label ("10% 23:00"), and
+# that of 7d its reset time ("7d 42%").
 def rate_segs:
   (["five_hour", "5h", "%H:%M"], ["seven_day", "7d", "%a %H:%M"]) as [$key, $label, $fmt]
   | (.rate_limits | objects | .[$key] | objects
      | (.used_percentage | numbers | floor) as $p
-     | seg(($p | traffic(75; 90));
-         "\($label) \($p)%" + ((.resets_at | numbers | (try (localtime | strflocaltime($fmt))) | " " + .) // "")))
+     | ((.resets_at | numbers | (try (localtime | strflocaltime($fmt))) | " " + .) // "") as $reset
+     | seg(($p | traffic(75; 90)); "\($label) \($p)%" + $reset)
+       + {short: (if $key == "five_hour" then "\($p)%" + $reset else "\($label) \($p)%" end)})
     // placeholder("\($label) --%");
 
 def paint: if .sgr == "" then .text else "\u001b[\(.sgr)m\(.text)\u001b[0m" end;
@@ -126,15 +135,18 @@ def drop_order:
   length as $n
   | ([range(1; $n) as $i | select(.[$i].placeholder) | $i] | reverse)
     + ([range(1; $n) as $i | select(.[$i].placeholder | not) | $i] | reverse);
+# A list of segments, each in its short form where it has one.
+def shorten: map(.text = (.short // .text));
 # COLUMNS when it is a plain number: one to five digits, no leading zero; else null.
 def columns: $ENV.COLUMNS | strings | select(test("\\A[1-9][0-9]{0,4}\\z")) | tonumber;
 
-# Layout: the right side ends 4 columns before COLUMNS. The right side with the fewest segments dropped that fits
-# is used, dropping in drop_order: placeholders, then real segments, each from the right; the context is never
-# dropped; the segments kept stay in their order. The left part is a list of none or one segment. With a left part
+# Layout: the right side ends 4 columns before COLUMNS. The first right side that fits is used: first with
+# placeholders dropped one by one, then with every segment in its short form and real segments dropped one by one.
+# Both follow drop_order: placeholders, then real segments, each from the right; the context is never dropped; the
+# segments kept stay in their order. The left part is a list of none or one segment. With a left part
 # a right side fits at a gap of 3 or more, and a gap of exactly 3 joins the sides with " · "; without one, there
 # is nothing to join and a right side fits at a padding of 0 or more. When none fits, the left part and the
-# context are joined unpadded. Without a usable COLUMNS the left part and the whole right side are joined. The
+# short context are joined unpadded. Without a usable COLUMNS the left part and the whole right side are joined. The
 # line begins with a colour reset.
 def line:
   [left_part] as $left
@@ -146,9 +158,12 @@ def line:
         ($cols - 4 - ($left | width)) as $avail
         | (3 * ($left | length)) as $need
         | ($right | drop_order) as $order
-        | [range(0; $right | length) as $k | $right | del(.[$order[:$k][]]) | select($avail - width >= $need)][0]
+        | ($right | map(select(.placeholder)) | length) as $np
+        | [(range(0; $np + 1) as $k | $right | del(.[$order[:$k][]])),
+           (range($np; $right | length) as $k | $right | del(.[$order[:$k][]]) | shorten)
+           | select($avail - width >= $need)][0]
           as $pick
-        | if $pick == null then $left + $right[:1] | side
+        | if $pick == null then $left + ($right[:1] | shorten) | side
           else
             ($avail - ($pick | width)) as $gap
             | if $left != [] and $gap == 3 then $left + $pick | side

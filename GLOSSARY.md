@@ -90,10 +90,9 @@ One of the account's two usage limits, 5-hour and 7-day, each with its used perc
 The segments after the left part, in the fixed order context, cache, misses, 5h, 7d, right-aligned to end 4
 columns before the terminal's width.
 
-- **Boundaries:** when it does not fit, segments drop whole: placeholders first, then real segments, each group
-  from the right. The context is never dropped.
-- **Avoid:** "full form" and "compact form". There has been only one form since 2026-11-14; "full form" in
-  older text means the whole right side.
+- **Boundaries:** when it does not fit, placeholders drop first, from the right; then every segment takes its
+  short form at once; then real segments drop, from the right. The context is never dropped.
+- **Avoid:** "compact form" (say short form). "Full form" in older text means the whole right side.
 
 ## Segment
 
@@ -101,7 +100,17 @@ One item of the line: a value, with its label where it has one, drawn in its col
 segments: today the left part holds one (the model and the effort), and the right side holds five (context,
 cache, misses, 5h, 7d).
 
-- **Boundaries:** one form, never shortened; shown whole or not at all. Only segments of the right side drop,
-  and the context segment never does.
+- **Boundaries:** shown whole or not at all, never cut mid-text. A segment of the right side may also have a
+  short form. Only segments of the right side drop, and the context segment never does.
 - **Not to be confused with:** **Left part** and **Right side** (the two sides of the line, each made of
   segments).
+
+## Short form
+
+The shorter text a segment of the right side shows when the right side does not fit otherwise: the context
+without its cap (`84k 8%`, `- --%`), the cache and misses without their labels (`4m`, `cold`, `2`), 5h without
+its label (`10% 23:00`), and 7d without its reset time (`7d 42%`).
+
+- **Boundaries:** every segment of the right side takes it at once, after the placeholders have dropped and
+  before any real segment drops. Placeholders and the left part have none.
+- **Avoid:** "compact form".

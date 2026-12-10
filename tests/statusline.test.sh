@@ -552,8 +552,8 @@ sl "$MIXED_IN" COLUMNS=71
 text_is 'COLUMNS=71: the cache placeholder drops next, 7 spaces' \
   "Opus 5.5 ◐ medium$(sp 7)84k/1M 8% · 5h 10% 23:00 · 7d 42% Wed 04:00"
 sl "$MIXED_IN" COLUMNS=60
-text_is 'COLUMNS=60: then real values drop from the right, 15 spaces' \
-  "Opus 5.5 ◐ medium$(sp 15)84k/1M 8% · 5h 10% 23:00"
+text_is 'COLUMNS=60: with no placeholder left, every segment short, 12 spaces' \
+  "Opus 5.5 ◐ medium$(sp 12)84k 8% · 10% 23:00 · 7d 42%"
 
 # --- Layout. The full input: left part "Opus 5.5 ◐ medium" (17 columns), and the right side
 # "84k/1M 8% · cache 4m · misses 0 · 5h 10% 23:00 · 7d 42% Wed 04:00" (65 columns). The right side ends 4 columns
@@ -579,20 +579,61 @@ text_is 'error: an empty COLUMNS is the unpadded layout' "$LEFT · $RIGHT"
 sl "$FULL_IN" COLUMNS=12a
 text_is 'error: a partly numeric COLUMNS is the unpadded layout' "$LEFT · $RIGHT"
 
-# --- Narrow terminal. Each segment has one form. When the right side does not fit, segments drop from the right (7d,
-# 5h, misses, cache) until it fits; the left part and context are never dropped. Fits: with a left part, a gap of 3 or
-# more; without one, a padding of 0 or more. Without 7d the right side is 46 columns, without 5h 31, without misses
-# 20, context alone 9; the space for it is COLUMNS - 4 - 17.
+# --- Narrow terminal. When the right side does not fit, every segment takes its short form at once: "84k 8% · 4m · 0
+# · 10% 23:00 · 7d 42%" (36 columns). When that does not fit either, segments drop from the right (7d, 5h, misses,
+# cache) until it fits; the left part and context are never dropped. Fits: with a left part, a gap of 3 or more;
+# without one, a padding of 0 or more. Short, without 7d the right side is 27 columns, without 5h 15, without misses
+# 11, context alone 6; the space for it is COLUMNS - 4 - 17.
+SHORT='84k 8% · 4m · 0 · 10% 23:00 · 7d 42%'
 sl "$FULL_IN" COLUMNS=88
-text_is 'COLUMNS=88: a gap of 2 is too small, 7d drops, 21 spaces, 84 columns' "$LEFT$(sp 21)84k/1M 8% · cache 4m · misses 0 · 5h 10% 23:00"
+text_is 'COLUMNS=88: a gap of 2 is too small, every segment short, 31 spaces, 84 columns' "$LEFT$(sp 31)$SHORT"
+sl "$FULL_IN" COLUMNS=60
+text_is 'COLUMNS=60: every segment short, a gap of 3 joins with " · "' "$LEFT · $SHORT"
+sl "$FULL_IN" COLUMNS=59
+text_is 'COLUMNS=59: short, 7d drops, 11 spaces' "$LEFT$(sp 11)84k 8% · 4m · 0 · 10% 23:00"
 sl "$FULL_IN" COLUMNS=57
-text_is 'COLUMNS=57: 5h drops next, 5 spaces, 53 columns' "$LEFT$(sp 5)84k/1M 8% · cache 4m · misses 0"
+text_is 'COLUMNS=57: short without 7d, 9 spaces, 53 columns' "$LEFT$(sp 9)84k 8% · 4m · 0 · 10% 23:00"
+sl "$FULL_IN" COLUMNS=51
+text_is 'COLUMNS=51: short without 7d, joined with " · "' "$LEFT · 84k 8% · 4m · 0 · 10% 23:00"
+sl "$FULL_IN" COLUMNS=50
+text_is 'COLUMNS=50: 5h drops next, 14 spaces' "$LEFT$(sp 14)84k 8% · 4m · 0"
 sl "$FULL_IN" COLUMNS=47
-text_is 'COLUMNS=47: misses drop next, 6 spaces, 43 columns' "$LEFT$(sp 6)84k/1M 8% · cache 4m"
+text_is 'COLUMNS=47: short without 5h, 11 spaces, 43 columns' "$LEFT$(sp 11)84k 8% · 4m · 0"
+sl "$FULL_IN" COLUMNS=39
+text_is 'COLUMNS=39: short without 5h, joined with " · "' "$LEFT · 84k 8% · 4m · 0"
+sl "$FULL_IN" COLUMNS=38
+text_is 'COLUMNS=38: misses drop next, 6 spaces' "$LEFT$(sp 6)84k 8% · 4m"
 sl "$FULL_IN" COLUMNS=37
-text_is 'COLUMNS=37: cache drops last, 7 spaces, 33 columns' "$LEFT$(sp 7)84k/1M 8%"
+text_is 'COLUMNS=37: short without misses, 5 spaces, 33 columns' "$LEFT$(sp 5)84k 8% · 4m"
+sl "$FULL_IN" COLUMNS=35
+text_is 'COLUMNS=35: short without misses, joined with " · "' "$LEFT · 84k 8% · 4m"
+sl "$FULL_IN" COLUMNS=34
+text_is 'COLUMNS=34: cache drops last, 7 spaces' "$LEFT$(sp 7)84k 8%"
 sl "$FULL_IN" COLUMNS=32
-text_is 'COLUMNS=32: not even context fits, left part and context joined, 29 columns' "$LEFT · 84k/1M 8%"
+text_is 'COLUMNS=32: the short context alone, 5 spaces, 28 columns' "$LEFT$(sp 5)84k 8%"
+sl "$FULL_IN" COLUMNS=30
+text_is 'COLUMNS=30: the short context alone, joined with " · "' "$LEFT · 84k 8%"
+sl "$FULL_IN" COLUMNS=20
+text_is 'COLUMNS=20: not even the short context fits, left part and short context joined' "$LEFT · 84k 8%"
+
+# Short forms keep their colours. A cold cache with 2 misses: "84k 8% · cold · 2 · 10% 23:00 · 7d 42%" (38 columns).
+sl "{\"model\":{\"id\":\"claude-opus-5-5\"},\"effort\":{\"level\":\"medium\"},$CW,
+ \"prompt_cache\":{\"caching_observed\":true,\"warm\":false,\"misses\":2},$RL}" COLUMNS=70
+raw_is 'COLUMNS=70: cache cold is short "cold", coloured like the long forms, 11 spaces' \
+  "$E$LEFT$(sp 11)$(seg 32 '84k 8%') · $(seg 34 cold) · $(seg 33 2) · $(seg 32 '10% 23:00') · $(seg 32 '7d 42%')"
+# 5h without resets_at: "84k/1M 8% · 5h 10% · 7d 42% Wed 04:00" (37 columns) once the placeholders drop; short,
+# "84k 8% · 10% · 7d 42%" (21 columns).
+sl "{\"model\":{\"id\":\"claude-opus-5-5\"},\"effort\":{\"level\":\"medium\"},$CW,
+ \"rate_limits\":{\"five_hour\":{\"used_percentage\":10},\"seven_day\":{\"used_percentage\":42,\"resets_at\":1794974400}}}" \
+  COLUMNS=50
+text_is 'COLUMNS=50: 5h without a reset time is short "10%", 8 spaces' "$LEFT$(sp 8)84k 8% · 10% · 7d 42%"
+# The context before the first response, "-/1M --%" (8 columns), and without a context window size, "-/- --%" (7
+# columns): both short "- --%" (5 columns). At COLUMNS=30, 9 columns are free.
+sl "{\"model\":{\"id\":\"claude-opus-5-5\"},\"effort\":{\"level\":\"medium\"},\"context_window\":{\"context_window_size\":1000000}}" \
+  COLUMNS=30
+text_is 'COLUMNS=30: context used absent, "-/1M --%" is short "- --%", 4 spaces' "$LEFT$(sp 4)- --%"
+sl "{\"model\":{\"id\":\"claude-opus-5-5\"},\"effort\":{\"level\":\"medium\"}}" COLUMNS=30
+text_is 'COLUMNS=30: no context window size, "-/- --%" is short "- --%", 4 spaces' "$LEFT$(sp 4)- --%"
 
 # --- No left part: nothing to join; the right side alone, padded by 0 or more.
 NOLEFT_IN="{\"effort\":{\"level\":\"medium\"},$TAIL}"
@@ -601,7 +642,7 @@ text_is 'no left part, COLUMNS=120: 51 spaces, then the right side' "$(sp 51)$RI
 sl "$NOLEFT_IN" COLUMNS=69
 text_is 'no left part, COLUMNS=69: the right side with no padding and no " · "' "$RIGHT"
 sl "$NOLEFT_IN" COLUMNS=68
-text_is 'no left part, COLUMNS=68: 7d drops, 18 spaces, 64 columns' "$(sp 18)84k/1M 8% · cache 4m · misses 0 · 5h 10% 23:00"
+text_is 'no left part, COLUMNS=68: every segment short, 28 spaces, 64 columns' "$(sp 28)$SHORT"
 
 # --- The layout counts the trimmed display_name. The full input with display_name "  Opus GW  " (7 columns once
 # trimmed) and no effort: 100 - 4 - 7 - 65 = 24 spaces.

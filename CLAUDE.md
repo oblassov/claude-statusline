@@ -8,8 +8,8 @@ decisions are in `docs/adr/`.
 ## Runtime budget
 
 Claude Code runs the script on every refresh (`refreshInterval` 3) and on each assistant message. A run must take
-under 50 ms on the human's machine. The latest measurement, 2026-11-14 after the auto-compact window was added,
-was about 12 ms. There is deliberately no automated timing test: time 100 runs of a full input with
+under 50 ms on the human's machine. The latest measurement, 2026-12-10 after the short forms were added, was
+about 10 ms. There is deliberately no automated timing test: time 100 runs of a full input with
 `COLUMNS=120` and a user settings file that sets an auto-compact window. See ADR 0001.
 
 ## How the auto-compact window is found
@@ -41,8 +41,6 @@ Code reviews keep raising these. The human has declined each one; raise it again
 - Keeping state between runs, removed on 2026-11-14. The render cache: see ADR 0001. The last-known rate limits,
   shared by all sessions and drawn faint, were the only state left; without them a session shows placeholders
   for its rate-limit windows until its first response.
-- A compact form of the right side for narrow terminals: removed on 2026-11-14. Each segment has one form, and
-  segments drop instead.
 
 ## jq 1.6
 
@@ -62,4 +60,5 @@ in a real session once the human has copied the script (README, "Use"). Sessions
   `1M` again. `/model fable`: the left part turns orange. `/effort medium`: `◐ medium`.
 - `/compact`: context shows `-/<cap> --%` until the next response.
 - Narrow the terminal step by step. Within 3 s of each step the right side is flush right; at a gap of 3 the
-  two sides are joined by ` · `; narrower still, placeholders drop first, then `7d`, `5h`, misses, cache.
+  two sides are joined by ` · `; narrower still, placeholders drop first, then every segment takes its short form
+  (`84k 8% · 4m · 0 · 10% 23:00 · 7d 42%`), then `7d`, `5h`, misses and cache drop.

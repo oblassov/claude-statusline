@@ -3,8 +3,9 @@
 A status line for Claude Code: one POSIX `sh` script, `statusline`, that reads the status JSON on stdin and prints
 one line. The model and effort are on the left, in orange for a Fable model. Right-aligned are the context used
 against the auto-compact window in effect (`84k/220k 38%`, a million written `1M`), the prompt cache countdown and
-its misses, and the 5-hour and 7-day rate limits. In a narrow terminal segments drop from the right (`7d`, then
-`5h`, misses, cache), placeholders before real values; the model and the context always stay.
+its misses, and the 5-hour and 7-day rate limits. In a narrow terminal placeholders drop first, then every segment
+on the right takes its short form (`84k 8% · 4m · 0 · 10% 23:00 · 7d 42%`), then segments drop from the right
+(`7d`, then `5h`, misses, cache); the model and the context always stay.
 
 Requirements: a POSIX `sh` and `jq` 1.6 or later. Without `jq`, or on input that is not a JSON object, it prints
 nothing and exits 0.
