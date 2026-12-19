@@ -202,6 +202,43 @@ raw_starts 'the whole Fable left part is orange' "$E$(seg '38;5;208' 'Fable 5.2 
 sl "{\"model\":{\"id\":\"gw-x\",\"display_name\":\"Fable via Gateway\"},$CW}"
 raw_starts 'a display_name containing fable is orange' "$E$(seg '38;5;208' 'Fable via Gateway') · "
 
+# --- The vim mode: first in the left part as "-- <MODE> --" in faint, one space before the model and effort.
+MED='"effort":{"level":"medium"}'
+vim() { # <vim as a JSON literal>: Opus 5.5 at medium, the usual context
+  sl "{$OPUS,$MED,\"vim\":$1,$CW}"
+}
+vim '{"mode":"INSERT"}'
+raw_starts 'vim INSERT: faint, one space, then the model and effort uncoloured' \
+  "$E$(seg 2 '-- INSERT --') Opus 5.5 ◐ medium · "
+vim '{"mode":"VISUAL"}'
+raw_starts 'vim VISUAL shows its name' "$E$(seg 2 '-- VISUAL --') Opus 5.5 ◐ medium · "
+vim '{"mode":"VISUAL LINE"}'
+raw_starts 'vim VISUAL LINE shows its name with the inner space' "$E$(seg 2 '-- VISUAL LINE --') Opus 5.5 ◐ medium · "
+
+sl "{$OPUS,$MED,$CW}"
+cp "$T/out" "$T/novim"
+vim '{"mode":"NORMAL"}'
+ok 'vim NORMAL prints the line of the input without vim' cmp "$T/out" "$T/novim"
+vim '{"mode":" NORMAL "}'
+ok 'vim NORMAL with surrounding spaces is NORMAL' cmp "$T/out" "$T/novim"
+for v in '"INSERT"' '[]' 'null' '{}' '{"mode":5}' '{"mode":null}' '{"mode":"  "}' '{"mode":"\n"}'; do
+  vim "$v"
+  ok "error: vim $v prints the line unchanged" cmp "$T/out" "$T/novim"
+done
+
+vim '{"mode":"REPLACE"}'
+raw_starts 'a mode outside the list shows in the same form' "$E$(seg 2 '-- REPLACE --') Opus 5.5 ◐ medium · "
+vim '{"mode":"\tFOO\nBAR "}'
+raw_starts 'a mode with control characters and surrounding spaces shows cleaned' \
+  "$E$(seg 2 '-- FOO BAR --') Opus 5.5 ◐ medium · "
+
+sl "{\"model\":{\"id\":\"claude-fable-5-2\"},\"effort\":{\"level\":\"low\"},\"vim\":{\"mode\":\"INSERT\"},$CW}"
+raw_starts 'on a Fable model the vim mode stays faint and the model and effort are orange' \
+  "$E$(seg 2 '-- INSERT --') $(seg '38;5;208' 'Fable 5.2 ○ low') · "
+
+sl "{\"model\":{\"id\":\"my-gateway-opus\"},\"effort\":{\"level\":\"medium\"},\"vim\":{\"mode\":\"INSERT\"},$CW}"
+text_is 'without a usable model name the vim mode alone is the left part' "-- INSERT -- · 84k/1M 8% · $P"
+
 # --- Bedrock and Vertex model IDs. Each ID is also its display_name, as Claude Code may send it.
 idn() { # <model.id>: the ID as both model.id and display_name, effort high, the usual context
   sl "{\"model\":{\"id\":\"$1\",\"display_name\":\"$1\"},$HIGH,$CW}"
@@ -643,6 +680,32 @@ sl "$NOLEFT_IN" COLUMNS=69
 text_is 'no left part, COLUMNS=69: the right side with no padding and no " · "' "$RIGHT"
 sl "$NOLEFT_IN" COLUMNS=68
 text_is 'no left part, COLUMNS=68: every segment short, 28 spaces, 64 columns' "$(sp 28)$SHORT"
+
+# --- The layout counts the vim mode. The left part "-- INSERT -- Opus 5.5 ◐ medium" is 30 columns, 13 more than
+# without the vim mode, so every boundary of the layout section moves up by 13.
+VIM_IN="{\"model\":{\"id\":\"claude-opus-5-5\"},\"effort\":{\"level\":\"medium\"},\"vim\":{\"mode\":\"INSERT\"},$TAIL}"
+VLEFT="-- INSERT -- $LEFT"
+sl "$VIM_IN" COLUMNS=120
+text_is 'vim mode, COLUMNS=120: 21 spaces, 30 columns on the left, 116 in all' "$VLEFT$(sp 21)$RIGHT"
+raw_starts 'vim mode, COLUMNS=120: the vim mode is still faint' "$E$(seg 2 '-- INSERT --') $LEFT$(sp 21)"
+sl "$VIM_IN" COLUMNS=102
+text_is 'vim mode, COLUMNS=102: a gap of 3 joins with " · "' "$VLEFT · $RIGHT"
+sl "$VIM_IN" COLUMNS=101
+text_is 'vim mode, COLUMNS=101: a gap of 2 is too small, every segment short, 31 spaces' "$VLEFT$(sp 31)$SHORT"
+sl "$VIM_IN" COLUMNS=73
+text_is 'vim mode, COLUMNS=73: short, joined with " · "' "$VLEFT · $SHORT"
+sl "$VIM_IN" COLUMNS=72
+text_is 'vim mode, COLUMNS=72: short, 7d drops, 11 spaces' "$VLEFT$(sp 11)84k 8% · 4m · 0 · 10% 23:00"
+sl "$VIM_IN" COLUMNS=48
+text_is 'vim mode, COLUMNS=48: the short context and cache, joined with " · "' "$VLEFT · 84k 8% · 4m"
+sl "$VIM_IN" COLUMNS=47
+text_is 'vim mode, COLUMNS=47: the cache drops, the short context alone, 7 spaces' "$VLEFT$(sp 7)84k 8%"
+sl "$VIM_IN" COLUMNS=20
+text_is 'vim mode, COLUMNS=20: not even the short context fits, the vim mode stays' "$VLEFT · 84k 8%"
+sl "{\"vim\":{\"mode\":\"INSERT\"},$TAIL}" COLUMNS=120
+text_is 'vim mode alone, COLUMNS=120: 39 spaces, then the right side' "-- INSERT --$(sp 39)$RIGHT"
+sl "{\"vim\":{\"mode\":\"INSERT\"},$TAIL}" COLUMNS=84
+text_is 'vim mode alone, COLUMNS=84: a gap of 3 joins with " · "' "-- INSERT -- · $RIGHT"
 
 # --- The layout counts the trimmed display_name. The full input with display_name "  Opus GW  " (7 columns once
 # trimmed) and no effort: 100 - 4 - 7 - 65 = 24 spaces.

@@ -1,6 +1,7 @@
 #!/bin/sh
 # statusline: the Claude Code status line (settings.json statusLine). Reads the status JSON on stdin and prints
-# one line: the model and effort on the left, then context, prompt cache, misses and the 5h and 7d rate limits.
+# one line: on the left the vim mode, faint, while vim editor mode is on and not NORMAL, then the model and effort;
+# then context, prompt cache, misses and the 5h and 7d rate limits.
 # Every run computes the line from its own input, CLAUDE_CODE_AUTO_COMPACT_WINDOW and the user settings file,
 # read afresh; it writes no files.
 # Fails open: without jq, or on input that is not a JSON object, it prints nothing; it always exits 0.
@@ -42,14 +43,22 @@ def placeholder($text): seg(""; $text) + {placeholder: true};
 # The SGR colour of a number: green, yellow from $yellow, red from $red.
 def traffic($yellow; $red): if . >= $red then "31" elif . >= $yellow then "33" else "32" end;
 
-# The left part: the model name, then the effort sign and level; none without a model name.
-def left_part:
+# The vim mode as a faint segment, "-- <mode> --"; none when vim mode is off, the mode is not a string or is blank,
+# or it is NORMAL.
+def vim_seg:
+  .vim | objects | .mode | strings | shown | select(. != "NORMAL") | seg("2"; "-- \(.) --");
+
+# The model name, then the effort sign and level; none without a model name.
+def model_seg:
   model_name as $name
   # A known level, matched in any case, shows its sign and lowercase word; an unknown one shows itself.
   | ((.effort | objects | .level | strings | shown
       | ascii_downcase as $word | ($word | effort_sign) as $sign
       | if $sign then " \($sign) \($word)" else " \(.)" end) // "") as $effort
   | seg((if fable then "38;5;208" else "" end); $name + $effort);
+
+# The left part: the vim mode, then the model and effort; each is none when absent.
+def left_part: [vim_seg, model_seg];
 
 # The user settings file as an object; none when it was not passed or is not a JSON object.
 def user_settings: $ARGS.named.user | strings | (try fromjson catch null) | objects;
@@ -126,9 +135,10 @@ def rate_segs:
     // placeholder("\($label) --%");
 
 def paint: if .sgr == "" then .text else "\u001b[\(.sgr)m\(.text)\u001b[0m" end;
-# A list of segments joined by " · ", and its width; an empty list is 0 wide.
-def side: map(paint) | join(" · ");
-def width: map(.text) | join(" · ") | length;
+# A list of segments joined by $sep, and its width; an empty list is 0 wide. The right side joins with " · ", the
+# left part with one space.
+def side($sep): map(paint) | join($sep);
+def width($sep): map(.text) | join($sep) | length;
 # The drop order of the right side, as indices: placeholders from the right, then real segments from the right; the
 # context, first, never drops.
 def drop_order:
@@ -140,34 +150,39 @@ def shorten: map(.text = (.short // .text));
 # COLUMNS when it is a plain number: one to five digits, no leading zero; else null.
 def columns: $ENV.COLUMNS | strings | select(test("\\A[1-9][0-9]{0,4}\\z")) | tonumber;
 
+# The left part drawn, then " · ", then the right side; the right side alone when there is no left part.
+def joined($left; $right):
+  ($left | side(" ")) as $text
+  | if $text == "" then $right | side(" · ") else $text + " · " + ($right | side(" · ")) end;
+
 # Layout: the right side ends 4 columns before COLUMNS. The first right side that fits is used: first with
 # placeholders dropped one by one, then with every segment in its short form and real segments dropped one by one.
 # Both follow drop_order: placeholders, then real segments, each from the right; the context is never dropped; the
-# segments kept stay in their order. The left part is a list of none or one segment. With a left part
+# segments kept stay in their order. The left part is a list of none, one or two segments. With a left part
 # a right side fits at a gap of 3 or more, and a gap of exactly 3 joins the sides with " · "; without one, there
 # is nothing to join and a right side fits at a padding of 0 or more. When none fits, the left part and the
 # short context are joined unpadded. Without a usable COLUMNS the left part and the whole right side are joined. The
 # line begins with a colour reset.
 def line:
-  [left_part] as $left
+  left_part as $left
   | [context_seg, cache_segs, rate_segs] as $right
   | [columns][0] as $cols
   | "\u001b[0m"
-    + if $cols == null then $left + $right | side
+    + if $cols == null then joined($left; $right)
       else
-        ($cols - 4 - ($left | width)) as $avail
-        | (3 * ($left | length)) as $need
+        ($cols - 4 - ($left | width(" "))) as $avail
+        | (if $left == [] then 0 else 3 end) as $need
         | ($right | drop_order) as $order
         | ($right | map(select(.placeholder)) | length) as $np
         | [(range(0; $np + 1) as $k | $right | del(.[$order[:$k][]])),
            (range($np; $right | length) as $k | $right | del(.[$order[:$k][]]) | shorten)
-           | select($avail - width >= $need)][0]
+           | select($avail - width(" · ") >= $need)][0]
           as $pick
-        | if $pick == null then $left + ($right[:1] | shorten) | side
+        | if $pick == null then joined($left; $right[:1] | shorten)
           else
-            ($avail - ($pick | width)) as $gap
-            | if $left != [] and $gap == 3 then $left + $pick | side
-              else ($left | side) + (" " * $gap // "") + ($pick | side) end
+            ($avail - ($pick | width(" · "))) as $gap
+            | if $left != [] and $gap == 3 then joined($left; $pick)
+              else ($left | side(" ")) + (" " * $gap // "") + ($pick | side(" · ")) end
           end
       end;
 

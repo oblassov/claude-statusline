@@ -58,6 +58,10 @@ in a real session once the human has copied the script (README, "Use"). Sessions
   · 7d --%`, padded apart by the terminal's width. After one response, real values replace the placeholders.
 - `/model sonnet` with no auto-compact window saved: the cap reads `1M`. `/autocompact 500k`: `500k`. `/autocompact auto`:
   `1M` again. `/model fable`: the left part turns orange. `/effort medium`: `◐ medium`.
+- Vim mode, with vim editor mode on. First, with `hideVimModeIndicator` off, note the look of Claude Code's built-in
+  indicator in each mode. Then set `"hideVimModeIndicator": true` in the `statusLine` block of `settings.json`:
+  Esc, `i`, `v` and `V` switch the line between nothing, `-- INSERT --`, `-- VISUAL --` and `-- VISUAL LINE --`,
+  and each matches the built-in look.
 - `/compact`: context shows `-/<cap> --%` until the next response.
 - Narrow the terminal step by step. Within 3 s of each step the right side is flush right; at a gap of 3 the
   two sides are joined by ` · `; narrower still, placeholders drop first, then every segment takes its short form
