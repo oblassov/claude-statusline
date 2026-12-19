@@ -54,10 +54,12 @@ The run of spaces between the left part and the right side.
 
 ## Left part
 
-The segments at the start of the line; today exactly one, the model's name and the effort.
+The segments at the start of the line: the vim mode when one shows, then the model's name and the effort,
+joined by one space.
 
-- **Boundaries:** never dropped. Absent when there is no usable model name, and then the effort is absent too.
-  Uncoloured, except orange for a Fable model.
+- **Boundaries:** never dropped. Without a usable model name the model and effort are absent, and the vim mode
+  stands alone. With neither, the left part is absent. The model and effort are uncoloured, except orange for a
+  Fable model. The vim mode is faint.
 - **Not to be confused with:** **Right side**.
 
 ## Name rule
@@ -97,8 +99,8 @@ columns before the terminal's width.
 ## Segment
 
 One item of the line: a value, with its label where it has one, drawn in its colour. Both sides are made of
-segments: today the left part holds one (the model and the effort), and the right side holds five (context,
-cache, misses, 5h, 7d).
+segments: the left part holds up to two (the vim mode, then the model and the effort), and the right side holds
+five (context, cache, misses, 5h, 7d).
 
 - **Boundaries:** shown whole or not at all, never cut mid-text. A segment of the right side may also have a
   short form. Only segments of the right side drop, and the context segment never does.
@@ -114,3 +116,14 @@ its label (`10% 23:00`), and 7d without its reset time (`7d 42%`).
 - **Boundaries:** every segment of the right side takes it at once, after the placeholders have dropped and
   before any real segment drops. Placeholders and the left part have none.
 - **Avoid:** "compact form".
+
+## Vim mode
+
+The editing mode Claude Code reports while vim editor mode is on (`vim.mode`), shown as the first segment of the
+left part in place of Claude Code's own indicator below the prompt.
+
+- **Boundaries:** shows `-- <mode> --`, faint, for every mode except NORMAL, which shows nothing. Absent when
+  vim editor mode is off or the mode is blank. Never dropped.
+- **Not to be confused with:** Claude Code's built-in indicator below the prompt, which `hideVimModeIndicator`
+  hides.
+- **Avoid:** "vi mode" and "vi input status" (the same thing under other names).
