@@ -20,7 +20,8 @@ about 10 ms. There is deliberately no automated timing test: time 100 runs of a 
 - The status line input, hook inputs and the CLI carry no auto-compact window (code.claude.com docs: statusline,
   hooks, model-config, settings; read 2026-11-14). The script therefore copies Claude Code's own resolution from
   those docs: the environment variable first, then the user settings file, where the per-model entry under the
-  canonical name beats the top-level value.
+  canonical name beats the top-level value. `autoCompactEnabled` false in the user settings turns both off
+  (statusline docs, read 2026-12-23).
 - Not read, as known limits: managed settings; the `--autocompact` and `--settings` flags; the project's
   `.claude/settings.local.json` and `.claude/settings.json`. The status line's working directory follows Claude's
   `cd` (checked on 2026-11-14 with `pwd` as the command), so the script cannot locate the project.

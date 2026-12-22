@@ -197,6 +197,16 @@ text_is 'error: a blank display_name: no left part' "84k/1M 8% · $P"
 sl "{\"model\":{\"id\":\"my-gateway-opus\"},\"effort\":{\"level\":\"medium\"},$CW}"
 text_is 'no usable model: no left part, effort included' "84k/1M 8% · $P"
 
+# Fast mode: "fast" after the effort, one space before it, only while fast_mode is true.
+sl "{$OPUS,$HIGH,\"fast_mode\":true,$CW}"
+text_is 'fast mode on: fast follows the effort' "Opus 5.5 ● high fast · 84k/1M 8% · $P"
+sl "{$OPUS,\"fast_mode\":true,$CW}"
+text_is 'fast mode on without an effort: fast follows the model' "Opus 5.5 fast · 84k/1M 8% · $P"
+for v in false null '"true"'; do
+  sl "{$OPUS,$HIGH,\"fast_mode\":$v,$CW}"
+  text_is "fast mode not on: $v" "Opus 5.5 ● high · 84k/1M 8% · $P"
+done
+
 sl "{\"model\":{\"id\":\"claude-fable-5-2\"},\"effort\":{\"level\":\"low\"},$CW}"
 raw_starts 'the whole Fable left part is orange' "$E$(seg '38;5;208' 'Fable 5.2 ○ low') · "
 sl "{\"model\":{\"id\":\"gw-x\",\"display_name\":\"Fable via Gateway\"},$CW}"
@@ -317,8 +327,10 @@ for u in '{}' '{"input_tokens":"x"}'; do
 done
 ctx '{"context_window_size":1000000,"current_usage":{"output_tokens":1200}}'
 raw_is 'output tokens alone are usage' "$E$(seg 32 '1k/1M 0%') · $P"
+ctx '{"context_window_size":1000000,"current_usage":{"input_tokens":0,"cache_creation_input_tokens":0,"cache_read_input_tokens":0,"output_tokens":0}}'
+raw_is 'all four counts 0, as after /compact, are no usage' "$E$(seg 32 '-/1M --%') · $P"
 ctx '{"context_window_size":1000000,"current_usage":{"input_tokens":0}}'
-raw_is 'a numeric 0 is a real zero' "$E$(seg 32 '0k/1M 0%') · $P"
+raw_is 'a single count of 0 is no usage' "$E$(seg 32 '-/1M --%') · $P"
 
 ctx '{"context_window_size":"big","current_usage":{"input_tokens":84000}}'
 raw_is 'error: a non-numeric size is treated as absent' "$E$(seg 32 '-/- --%') · $P"
@@ -493,6 +505,18 @@ put_user "$W220"
 sl "{$OPUS,$HIGH,\"context_window\":{\"context_window_size\":200000,\"current_usage\":{\"input_tokens\":84000}}}" \
   CLAUDE_CODE_AUTO_COMPACT_WINDOW=1M
 text_is 'the env var 1M on a 200k model is capped at 200k' "Opus 5.5 ● high · 84k/200k 42% · $P"
+
+# With auto-compact off in the user settings, no auto-compact window is in effect, from the env var or the settings.
+OFF='{"autoCompactEnabled":false,"autoCompactWindow":300000}'
+put_user "$OFF"
+lvl '"high"'
+text_is 'auto-compact off: the settings window is ignored' "Opus 5.5 ● high · 84k/1M 8% · $P"
+put_user "$OFF"
+lvl '"high"' CLAUDE_CODE_AUTO_COMPACT_WINDOW=200k
+text_is 'auto-compact off: the env var is ignored' "Opus 5.5 ● high · 84k/1M 8% · $P"
+put_user '{"autoCompactEnabled":true,"autoCompactWindow":300000}'
+lvl '"high"'
+text_is 'auto-compact on: the settings window applies' "Opus 5.5 ● high · 84k/300k 28% · $P"
 
 NOCTX=$(seg 32 '-/- --%')
 

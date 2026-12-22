@@ -8,7 +8,7 @@ senses, in conversation, specifications, code and tests.
 The number of tokens at which Claude Code compacts the conversation, as the user chose it for the current model
 (with `/autocompact`, a setting, or the environment).
 
-- **Boundaries:** "auto", or nothing set, means no auto-compact window is in effect. The value chosen may be
+- **Boundaries:** "auto", nothing set, or auto-compact turned off means no auto-compact window is in effect. The value chosen may be
   larger than the context window; the **Cap** is what never exceeds it.
 - **Not to be confused with:** **Context window** (the model's full capacity); **Rate-limit window** (a usage
   limit of the account).
@@ -29,7 +29,7 @@ The tokens the conversation takes up after the latest call: input plus cache cre
 output. It equals the token count Claude Code's verbose mode shows above the input box.
 
 - **Boundaries:** absent before the first call and right after compaction. A usage report with none of the four
-  counts is absent, not zero.
+  counts, or with only zeros, is absent, not zero.
 
 ## Context window
 
@@ -54,8 +54,8 @@ The run of spaces between the left part and the right side.
 
 ## Left part
 
-The segments at the start of the line: the vim mode when one shows, then the model's name and the effort,
-joined by one space.
+The segments at the start of the line: the vim mode when one shows, then the model's name, the effort and, while
+fast mode is on, `fast`, joined by one space.
 
 - **Boundaries:** never dropped. Without a usable model name the model and effort are absent, and the vim mode
   stands alone. With neither, the left part is absent. The model and effort are uncoloured, except orange for a
@@ -99,7 +99,7 @@ columns before the terminal's width.
 ## Segment
 
 One item of the line: a value, with its label where it has one, drawn in its colour. Both sides are made of
-segments: the left part holds up to two (the vim mode, then the model and the effort), and the right side holds
+segments: the left part holds up to two (the vim mode, then the model, the effort and `fast`), and the right side holds
 five (context, cache, misses, 5h, 7d).
 
 - **Boundaries:** shown whole or not at all, never cut mid-text. A segment of the right side may also have a

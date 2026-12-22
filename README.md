@@ -2,7 +2,7 @@
 
 A status line for Claude Code: one POSIX `sh` script, `statusline`, that reads the status JSON on stdin and prints
 one line. On the left are the vim mode (`-- INSERT --`, faint, while vim editor mode is on and not NORMAL), then the
-model and effort, in orange for a Fable model. Right-aligned are the context used
+model and effort, in orange for a Fable model, and `fast` while fast mode is on. Right-aligned are the context used
 against the auto-compact window in effect (`84k/220k 38%`, a million written `1M`), the prompt cache countdown and
 its misses, and the 5-hour and 7-day rate limits. In a narrow terminal placeholders drop first, then every segment
 on the right takes its short form (`84k 8% · 4m · 0 · 10% 23:00 · 7d 42%`), then segments drop from the right
@@ -32,7 +32,8 @@ mode itself; leave it out and the mode shows twice.
 The script writes no files: every run computes the line afresh from its input and the auto-compact window, which
 it reads from `CLAUDE_CODE_AUTO_COMPACT_WINDOW`, else from the user settings
 `${CLAUDE_CONFIG_DIR:-$HOME/.claude}/settings.json` (`modelSettings.<model>.autoCompactWindow`, as `/autocompact`
-saves it, else the top-level `autoCompactWindow`); without one, the cap is the model's context window. Managed
+saves it, else the top-level `autoCompactWindow`); without one, or with `autoCompactEnabled` false in the user
+settings, the cap is the model's context window. Managed
 settings, the project's `.claude/settings*.json` and the `--autocompact` and `--settings` flags are not read.
 Until a value arrives, its segment shows an uncoloured placeholder (`cache - · misses - · 5h --% · 7d --%`), so
 the line keeps its shape before the first response, and for good on the rate limits of a non-subscriber. Each

@@ -1,7 +1,7 @@
 #!/bin/sh
 # statusline: the Claude Code status line (settings.json statusLine). Reads the status JSON on stdin and prints
-# one line: on the left the vim mode, faint, while vim editor mode is on and not NORMAL, then the model and effort;
-# then context, prompt cache, misses and the 5h and 7d rate limits.
+# one line: on the left the vim mode, faint, while vim editor mode is on and not NORMAL, then the model, effort and
+# fast mode; then context, prompt cache, misses and the 5h and 7d rate limits.
 # Every run computes the line from its own input, CLAUDE_CODE_AUTO_COMPACT_WINDOW and the user settings file,
 # read afresh; it writes no files.
 # Fails open: without jq, or on input that is not a JSON object, it prints nothing; it always exits 0.
@@ -48,16 +48,17 @@ def traffic($yellow; $red): if . >= $red then "31" elif . >= $yellow then "33" e
 def vim_seg:
   .vim | objects | .mode | strings | shown | select(. != "NORMAL") | seg("2"; "-- \(.) --");
 
-# The model name, then the effort sign and level; none without a model name.
+# The model name, then the effort sign and level, then "fast" while fast mode is on; none without a model name.
 def model_seg:
   model_name as $name
   # A known level, matched in any case, shows its sign and lowercase word; an unknown one shows itself.
   | ((.effort | objects | .level | strings | shown
       | ascii_downcase as $word | ($word | effort_sign) as $sign
       | if $sign then " \($sign) \($word)" else " \(.)" end) // "") as $effort
-  | seg((if fable then "38;5;208" else "" end); $name + $effort);
+  | (if .fast_mode == true then " fast" else "" end) as $fast
+  | seg((if fable then "38;5;208" else "" end); $name + $effort + $fast);
 
-# The left part: the vim mode, then the model and effort; each is none when absent.
+# The left part: the vim mode, then the model, effort and fast mode; each is none when absent.
 def left_part: [vim_seg, model_seg];
 
 # The user settings file as an object; none when it was not passed or is not a JSON object.
@@ -77,19 +78,21 @@ def env_window:
   | capture("\\A(?<n>[0-9]+)(?<u>[kM]?)\\z")
   | (.n | tonumber) * {"": 1, k: 1000, M: 1000000}[.u]
   | if . < 100000 then 100000 elif . > 1000000 then 1000000 else . end;
-# The auto-compact window in effect: the env var beats the user settings.
-def compact_window: env_window // settings_window;
+# The auto-compact window in effect: the env var beats the user settings; none when they turn auto-compact off.
+def compact_window:
+  if [user_settings | .autoCompactEnabled] == [false] then empty else env_window // settings_window end;
 
 # Context: input + cache creation + cache read + output against the cap, the auto-compact window in effect, else
 # context_window_size; green and no numbers without a usable size.
-# Only the numeric counts are summed; a usage object with none of the four is no usage. The short form drops the cap
-# ("84k 8%", "- --%").
+# Only the numeric counts are summed; a usage object with none of the four, or with all zeros as after /compact, is
+# no usage. The short form drops the cap ("84k 8%", "- --%").
 def context_seg:
   [.context_window | objects | .context_window_size | numbers | select(. > 0)][0] as $size
   | if $size == null then seg("32"; "-/- --%") + {short: "- --%"}
     else
       [.context_window.current_usage | objects
-       | [.input_tokens, .cache_creation_input_tokens, .cache_read_input_tokens, .output_tokens | numbers] | add][0]
+       | [.input_tokens, .cache_creation_input_tokens, .cache_read_input_tokens, .output_tokens | numbers] | add
+       | select(. > 0)][0]
          as $used
       | ([compact_window, $size] | min) as $cap
       | if $used == null then seg("32"; "-/\($cap | tokens) --%") + {short: "- --%"}
